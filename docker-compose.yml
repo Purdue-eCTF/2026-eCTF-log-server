@@ -1,0 +1,40 @@
+name: log_server
+services:
+    log_server:
+        container_name: log_server
+        build:
+            dockerfile: ./Dockerfile
+            context: .
+        ports:
+            - "8130:8130"
+            - "8131:8131"
+        restart: always
+#        environment:
+#            POSTGRES_DB: eCTF_2026_logserver
+#            POSTGRES_USER: ryanchan
+#            POSTGRES_PASSWORD: b01lers
+  #        networks:
+#            - infra
+
+    log_server_db:
+        image: postgres:15
+        container_name: log_server_db
+        restart: always
+        environment:
+            POSTGRES_DB: eCTF_2026_logserver
+            POSTGRES_USER: ryanchan
+            POSTGRES_PASSWORD: b01lers
+        networks:
+            - infra
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+
+volumes:
+    firmware:
+    build_out:
+    secrets:
+    postgres_data:
+
+networks:
+    infra:
+        external: true

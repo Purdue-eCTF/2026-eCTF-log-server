@@ -1,16 +1,17 @@
 import zmq
 import psycopg2
+import os
 from psycopg2.extras import Json
 from psycopg2 import Error as PsycopgError
 from pydantic import BaseModel, ValidationError, Field
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 ActionStatus = Literal[
     'SUCCESS', 'BUILDING', 'TESTING', 'BUILD_PENDING',
     'TEST_PENDING', 'BUILD_FAILED', 'TEST_FAILED'
 ]
 
-class Commit(BaseModel):
+class Commit(BaseModel): # pydantic enforcement
     hash: str
     name: str
     author: str
@@ -25,17 +26,19 @@ class BuildStatusUpdateReq(BaseModel):
     active: List[ActionResult] = Field(default_factory=list)
     queue: List[ActionResult] = Field(default_factory=list)
 
+LOG_SERVER_PASSWORD = os.getenv("LOG_PASSWORD", "super_secret_password")
+
 DB_CONFIG = {
     "dbname": "eCTF_2026_logserver",
-    "user": "ryanchan",
+    "user": "ryanchan", # placeholder defaults for now
     "password": "b01lers",
-    "host": "localhost",
-    "port": 5432 # default
+    "host": "log_server_db",
+    "port": 5432
 }
 
 PORTS = {
-    8130: "provision_logs",
-    8131: "build_logs"
+    8130: "provision_server",
+    8131: "build_server"
 }
 
 def update_database(cursor, port, label, payload):
@@ -95,22 +98,25 @@ def main():
     conn = psycopg2.connect(**DB_CONFIG)
     conn.autocommit = True
     cursor = conn.cursor()
-    cursor.execute("SET statement_timeout = 5000;")  # 5 seconds
+    cursor.execute("SET statement_timeout = 5000;")
 
     ctx = zmq.Context()
     poller = zmq.Poller()
     socket_to_port = {}
 
-    for port in PORTS:
-        sock = ctx.socket(zmq.PULL)
-        sock.bind(f"tcp://*:{port}")
+    for port, host in PORTS.items():
+        sock = ctx.socket(zmq.SUB)
+        sock.connect(f"tcp://{host}:{port}")
+        sock.setsockopt_string(zmq.SUBSCRIBE, "") # listen for all
+        sock.setsockopt_string(zmq.PLAIN_USERNAME, "user")
+        sock.setsockopt_string(zmq.PLAIN_PASSWORD, os.environ["AUTH_TOKEN"])
+
         poller.register(sock, zmq.POLLIN)
         socket_to_port[sock] = port
-        print(f"listening for {PORTS[port]} on port {port}")
-
+        print(f"listening to {PORTS[port]} on port {port}...")
     try:
         while True:
-            print("waiting for data...") # i'm alive
+            print("waiting for data...") # alive
             events = dict(poller.poll(1000)) # changeable timeout interval, 1s for now?
 
             for sock in events:
@@ -118,7 +124,7 @@ def main():
                 port = socket_to_port[sock]
                 label = PORTS[port]
 
-                raw_msg = sock.recv_json()
+                raw_msg = sock.recv_json() # TODO: string
                 print(f"1. Successfully received JSON: {raw_msg}")
 
                 update_database(cursor, port, label, raw_msg)
