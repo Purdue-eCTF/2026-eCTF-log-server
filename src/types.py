@@ -63,14 +63,14 @@ class BoardStatus(BaseModel):
     online: bool
 
 
-class BoardQueueStatus(BaseModel):
-    boards: List[BoardStatus] = Field(default_factory=list)
-    queue: List[BoardStatus] = Field(default_factory=list)
-
-
 class BoardQueue(BaseModel):
     name: str
     queueTime: int
+
+
+class BoardQueueStatus(BaseModel):
+    boards: List[BoardStatus] = Field(default_factory=list)
+    queue: List[BoardQueue] = Field(default_factory=list)
 
 
 class DBStats(BaseModel):
