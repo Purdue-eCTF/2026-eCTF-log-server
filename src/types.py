@@ -51,14 +51,13 @@ class LogData(BaseModel):
     testLog: Optional[str]
 
 
-# class BuildStatusUpdateReq(BaseModel):
-#     active: List[ActionResult] = Field(default_factory=list)
-#     queue: List[ActionResult] = Field(default_factory=list)
+class BuildStatusUpdateReq(BaseModel):
+    active: List[ActionResult] = Field(default_factory=list)
+    queue: List[ActionResult] = Field(default_factory=list)
 
 
 class BoardStatus(BaseModel):
     name: str
-    current_image_hash: Optional[str]
     type: BoardType
     user: Optional[str]
     online: bool
