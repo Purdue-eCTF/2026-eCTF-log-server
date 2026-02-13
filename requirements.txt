@@ -1,0 +1,6 @@
+fastapi[standard]==0.129.0
+msgspec==0.20.0
+pydantic==2.11.9
+pyzmq==27.1.0
+psycopg2-binary==2.9.11
+sse-starlette==3.2.0

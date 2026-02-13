@@ -103,30 +103,37 @@ class DBState(BaseModel):
 
 
 class SSEInitialStateResponse(BaseModel):
-    type: Literal["INITIAL_STATE"]
+    type: Literal["INITIAL_STATE"] = "INITIAL_STATE"
     data: DBState
 
 
 class SSEJobUpdateResponse(BaseModel):
-    type: Literal["JOB_UPDATE"]
+    type: Literal["JOB_UPDATE"] = "JOB_UPDATE"
     data: List[ActionResult]
 
 
 class SSEBoardUpdateResponse(BaseModel):
-    type: Literal["BOARD_UPDATE"]
+    type: Literal["BOARD_UPDATE"] = "BOARD_UPDATE"
     data: BoardQueueStatus
 
 
 class SSEStatsUpdateResponse(BaseModel):
-    type: Literal["STATS_UPDATE"]
+    type: Literal["STATS_UPDATE"] = "STATS_UPDATE"
     data: DBStats
 
+
+type SSEDBReponse = (
+    SSEInitialStateResponse
+    | SSEJobUpdateResponse
+    | SSEBoardUpdateResponse
+    | SSEStatsUpdateResponse
+)
 
 # /sse/logs
 
 
 class SSELogInitialStateResponse(BaseModel):
-    type: Literal["INITIAL_STATE"]
+    type: Literal["INITIAL_STATE"] = "INITIAL_STATE"
     data: LogData
 
 
@@ -136,5 +143,8 @@ class SSELogUpdateData(BaseModel):
 
 
 class SSELogUpdateResponse(BaseModel):
-    type: Literal["UPDATE"]
+    type: Literal["UPDATE"] = "UPDATE"
     data: SSELogUpdateData
+
+
+type SSELogsResponse = SSELogInitialStateResponse | SSELogUpdateResponse
