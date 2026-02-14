@@ -6,4 +6,5 @@ RUN pip install wheel --break-system-packages && \
 COPY . /app
 WORKDIR /app
 
+ENV PYTHONUNBUFFERED=1
 CMD [ "python3", "-m", "fastapi", "run", "api.py"]
