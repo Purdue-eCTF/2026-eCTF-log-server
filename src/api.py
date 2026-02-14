@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
+from .listener import listen_zmq
 from .sse import push_db_message, subscribe_db, subscribe_logs
 from .types import *
 
@@ -32,12 +33,12 @@ async def test_stream():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # init db
-    asyncio.create_task(test_stream())
+    listen_zmq()
     yield
     # close db
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 app.add_middleware(
     CORSMiddleware,

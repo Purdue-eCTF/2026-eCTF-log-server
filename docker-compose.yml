@@ -13,8 +13,8 @@ services:
 #            POSTGRES_DB: eCTF_2026_logserver
 #            POSTGRES_USER: ryanchan
 #            POSTGRES_PASSWORD: b01lers
-  #        networks:
-#            - infra
+        networks:
+            - infra
 
     log_server_db:
         image: postgres:15
