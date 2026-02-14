@@ -25,7 +25,7 @@ def push_log_message(message: SSELogsResponse, id: str):
 async def subscribe_db(request: Request):
     queue = Queue()
     DB_QUEUE[request] = queue
-    # yield {"data": get_initial_db_state().model_dump_json()}
+    # yield {"data": SSEInitialStateResponse(data=get_initial_db_state()).model_dump_json()}
     while True:
         if await request.is_disconnected():
             break

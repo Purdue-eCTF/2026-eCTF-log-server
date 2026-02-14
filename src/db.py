@@ -24,8 +24,8 @@ def update_action_statuses(actions: list[ActionResult]):
     from .sse import push_db_message
 
     for action in actions:
-        # TODO: update db, set statusStart, end, statusDurations
-        # also push a job update message to db sse
+        # TODO: update db, set statusStart, end, statusDurations, increment total jobs
+        # also push a job update + stats update (since total jobs changed) message to db sse
         # push_db_message(SSEJobUpdateResponse(data=...))
         ...
 
