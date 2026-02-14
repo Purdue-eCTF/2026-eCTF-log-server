@@ -1,45 +1,53 @@
-import zmq
-import psycopg2
 import os
-from psycopg2.extras import Json
-from psycopg2 import Error as PsycopgError
-from pydantic import BaseModel, ValidationError, Field
 from typing import List, Literal, Optional
 
+import psycopg2
+import zmq
+from psycopg2 import Error as PsycopgError
+from psycopg2.extras import Json
+from pydantic import BaseModel, Field, ValidationError
+
 ActionStatus = Literal[
-    'SUCCESS', 'BUILDING', 'TESTING', 'BUILD_PENDING',
-    'TEST_PENDING', 'BUILD_FAILED', 'TEST_FAILED'
+    "SUCCESS",
+    "BUILDING",
+    "TESTING",
+    "BUILD_PENDING",
+    "TEST_PENDING",
+    "BUILD_FAILED",
+    "TEST_FAILED",
 ]
 
-class Commit(BaseModel): # pydantic enforcement
+
+class Commit(BaseModel):  # pydantic enforcement
     hash: str
     name: str
     author: str
     runId: str
+
 
 class ActionResult(BaseModel):
     status: ActionStatus
     commit: Commit
     start: int
 
+
 class BuildStatusUpdateReq(BaseModel):
     active: List[ActionResult] = Field(default_factory=list)
     queue: List[ActionResult] = Field(default_factory=list)
+
 
 LOG_SERVER_PASSWORD = os.getenv("LOG_PASSWORD", "super_secret_password")
 
 DB_CONFIG = {
     "dbname": "eCTF_2026_logserver",
-    "user": "ryanchan", # placeholder defaults for now
+    "user": "ryanchan",  # placeholder defaults for now
     "password": "b01lers",
     "host": "log_server_db",
-    "port": 5432
+    "port": 5432,
 }
 
-PORTS = {
-    8130: "provision_server",
-    8131: "build_server"
-}
+PORTS = {8130: "provision_server", 8131: "build_server"}
+
 
 def update_database(cursor, port, label, payload):
     try:
@@ -75,16 +83,19 @@ def update_database(cursor, port, label, payload):
                           status = EXCLUDED.status; \
                       """
 
-        for item in (data.active + data.queue):
-            cursor.execute(history_sql, (
-                item.status,
-                item.commit.hash,
-                item.commit.name,
-                item.commit.author,
-                item.commit.runId,
-                item.start,
-                Json(item.model_dump())
-            ))
+        for item in data.active + data.queue:
+            cursor.execute(
+                history_sql,
+                (
+                    item.status,
+                    item.commit.hash,
+                    item.commit.name,
+                    item.commit.author,
+                    item.commit.runId,
+                    item.start,
+                    Json(item.model_dump()),
+                ),
+            )
 
     except ValidationError as e:
         print(f"error on port {port}: {e.json()}")
@@ -107,7 +118,7 @@ def main():
     for port, host in PORTS.items():
         sock = ctx.socket(zmq.SUB)
         sock.connect(f"tcp://{host}:{port}")
-        sock.setsockopt_string(zmq.SUBSCRIBE, "") # listen for all
+        sock.setsockopt_string(zmq.SUBSCRIBE, "")  # listen for all
         sock.setsockopt_string(zmq.PLAIN_USERNAME, "user")
         sock.setsockopt_string(zmq.PLAIN_PASSWORD, os.environ["AUTH_TOKEN"])
 
@@ -116,15 +127,15 @@ def main():
         print(f"listening to {PORTS[port]} on port {port}...")
     try:
         while True:
-            print("waiting for data...") # alive
-            events = dict(poller.poll(1000)) # changeable timeout interval, 1s for now?
+            print("waiting for data...")  # alive
+            events = dict(poller.poll(1000))  # changeable timeout interval, 1s for now?
 
             for sock in events:
                 print("--- New Event Detected ---")
                 port = socket_to_port[sock]
                 label = PORTS[port]
 
-                raw_msg = sock.recv_json() # TODO: string
+                raw_msg = sock.recv_json()  # TODO: string
                 print(f"1. Successfully received JSON: {raw_msg}")
 
                 update_database(cursor, port, label, raw_msg)

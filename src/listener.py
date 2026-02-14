@@ -11,7 +11,7 @@ from .config import (
     PROVISION_STATUS_PORT,
     TEST_LOG_PORT,
 )
-from .types import BoardQueueStatus, BuildStatusUpdateReq
+from .datatypes import BoardQueueStatus, BuildStatusUpdateReq
 
 
 async def listen_provision_status(socket: zmq.asyncio.Socket):

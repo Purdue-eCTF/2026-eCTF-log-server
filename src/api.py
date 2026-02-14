@@ -7,9 +7,9 @@ from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
+from .datatypes import *
 from .listener import listen_zmq
 from .sse import push_db_message, subscribe_db, subscribe_logs
-from .types import *
 
 
 # todo: remove

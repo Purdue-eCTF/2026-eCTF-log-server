@@ -2,7 +2,7 @@ from asyncio import Queue
 
 from fastapi import Request
 
-from .types import SSEDBReponse, SSELogsResponse
+from .datatypes import SSEDBReponse, SSELogsResponse
 
 DB_QUEUE: dict[Request, Queue] = {}
 LOG_QUEUE: dict[str, dict[Request, Queue]] = {}
