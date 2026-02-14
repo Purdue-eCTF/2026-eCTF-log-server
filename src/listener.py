@@ -64,19 +64,19 @@ async def listen_test_log(socket: zmq.asyncio.Socket):
 def listen_zmq():
     ctx = zmq.asyncio.Context()
 
-    def create_socket(port, auth=True):
+    def create_socket(port, ip=LISTEN_IP, auth=True):
         sock = ctx.socket(zmq.SUB)
         sock.setsockopt_string(zmq.SUBSCRIBE, "")  # listen for all
         if auth:
             sock.setsockopt_string(zmq.PLAIN_USERNAME, "user")
             sock.setsockopt_string(zmq.PLAIN_PASSWORD, LISTEN_TOKEN)
-        sock.connect(f"tcp://{LISTEN_IP}:{port}")
+        sock.connect(f"tcp://{ip}:{port}")
         return sock
 
-    build_status = create_socket(BUILD_STATUS_PORT)
+    build_status = create_socket(BUILD_STATUS_PORT, ip="build_server")
     build_log = create_socket(BUILD_LOG_PORT)
     test_log = create_socket(TEST_LOG_PORT)
-    provision_status = create_socket(PROVISION_STATUS_PORT)
+    provision_status = create_socket(PROVISION_STATUS_PORT, ip="provision_server")
 
     asyncio.create_task(listen_build_status(build_status))
     asyncio.create_task(listen_build_log(build_log))
