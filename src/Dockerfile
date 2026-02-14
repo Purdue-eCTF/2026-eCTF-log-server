@@ -7,6 +7,6 @@ RUN pip install wheel --break-system-packages
 COPY . /app
 WORKDIR /app
 
-RUN pip install -r requirements.txt --break-system-packages
+RUN pip install "fastapi[standard]" msgspec pydantic pyzmq psycopg2-binary sse-starlette --break-system-packages
 
 CMD [ "python3", "log_server.py" ]
