@@ -25,6 +25,8 @@ def update_action_statuses(actions: list[ActionResult]):
 
     for action in actions:
         # TODO: update db, set statusStart, end, statusDurations
+        # also push a job update message to db sse
+        # push_db_message(SSEJobUpdateResponse(data=...))
         ...
 
 

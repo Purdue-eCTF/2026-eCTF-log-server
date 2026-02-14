@@ -1,8 +1,8 @@
 from contextlib import asynccontextmanager
-
+from .datatypes import APIPageResponse, APIJobStreamResponse
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse,
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
@@ -53,7 +53,13 @@ def get_jobs_page(page: int = 1, query: str = ""):
     - page: number (defaults to 1) or id: string (get job by id, returns the page containing the job)
     - query: string (search query)
     """
-    ...
+    resp = APIPageResponse(
+        jobs=[],
+        page=1,
+        totalPages=1,
+    )
+    # fetch jobs from db with search query
+    return JSONResponse(content=resp.model_dump_json())
 
 
 # TODO
@@ -64,11 +70,14 @@ def get_stream(id: str):
     query parameters:
     - id: string
     """
-    ...
+    resp = APIJobStreamResponse(
+        jobs=[],
+    )
+    # fetch jobs from db after given id sorted by start time
+    return JSONResponse(content=resp.model_dump_json())
 
 
-# sse routes, check https://github.com/sysid/sse-starlette
-
+# sse routes
 
 @app.get("/sse/db")
 def stream_db(request: Request):
