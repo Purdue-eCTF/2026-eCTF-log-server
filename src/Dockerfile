@@ -9,4 +9,4 @@ WORKDIR /app
 
 RUN pip install "fastapi[standard]" msgspec pydantic pyzmq psycopg2-binary sse-starlette --break-system-packages
 
-CMD [ "python3", "log_server.py" ]
+CMD [ "python3", "-m", "fastapi", "run", "src/api.py"]
