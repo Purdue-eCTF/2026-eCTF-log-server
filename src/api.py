@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
-from .datatypes import APIPageResponse, APIJobStreamResponse
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse,
+from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
+from .datatypes import APIJobStreamResponse, APIPageResponse
 from .listener import listen_zmq
 from .sse import subscribe_db, subscribe_logs
 
@@ -78,6 +79,7 @@ def get_stream(id: str):
 
 
 # sse routes
+
 
 @app.get("/sse/db")
 def stream_db(request: Request):
