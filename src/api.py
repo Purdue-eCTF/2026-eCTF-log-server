@@ -60,7 +60,7 @@ def get_jobs_page(page: int = 1, query: str = ""):
         totalPages=1,
     )
     # fetch jobs from db with search query
-    return JSONResponse(content=resp.model_dump_json())
+    return JSONResponse(content=resp.model_dump())
 
 
 # TODO
@@ -75,7 +75,7 @@ def get_stream(id: str):
         jobs=[],
     )
     # fetch jobs from db after given id sorted by start time
-    return JSONResponse(content=resp.model_dump_json())
+    return JSONResponse(content=resp.model_dump())
 
 
 # sse routes
