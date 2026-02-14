@@ -4,7 +4,7 @@ services:
         container_name: log_server
         build:
             dockerfile: ./Dockerfile
-            context: .
+            context: src
         ports:
             - "8130:8130"
             - "8131:8131"
