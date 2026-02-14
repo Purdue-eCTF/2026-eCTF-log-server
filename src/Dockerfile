@@ -7,4 +7,4 @@ COPY . /app
 WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1
-CMD [ "python3", "-m", "fastapi", "run", "api.py"]
+CMD [ "python3", "-m", "fastapi", "run", "api.py", "--port", "8129"]
