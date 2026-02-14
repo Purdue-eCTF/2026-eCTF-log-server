@@ -6,12 +6,12 @@ from msgspec import json
 from .config import (
     BUILD_LOG_PORT,
     BUILD_STATUS_PORT,
-    LISTEN_IP,
     LISTEN_TOKEN,
     PROVISION_STATUS_PORT,
     TEST_LOG_PORT,
 )
 from .datatypes import BoardQueueStatus, BuildStatusUpdateReq
+from .db import append_logs, update_action_statuses, update_provision_status
 
 
 async def listen_provision_status(socket: zmq.asyncio.Socket):
@@ -22,6 +22,7 @@ async def listen_provision_status(socket: zmq.asyncio.Socket):
         # currently this type is wrong until we fix it on provision server
         status: BoardQueueStatus = decoder.decode(message)
         print(f"PROVISION-STATUS: {status}")
+        update_provision_status(status)
 
 
 async def listen_build_status(socket: zmq.asyncio.Socket):
@@ -31,6 +32,7 @@ async def listen_build_status(socket: zmq.asyncio.Socket):
         message = await socket.recv()
         status: BuildStatusUpdateReq = decoder.decode(message)
         print(f"BUILD-STATUS: {status}")
+        update_action_statuses(status.active + status.queue)
 
 
 async def listen_build_log(socket: zmq.asyncio.Socket):
@@ -43,8 +45,8 @@ async def listen_build_log(socket: zmq.asyncio.Socket):
         else:
             print(f"BUILD-LOG: Unknown job id: {id}")
             continue
-        # add to db, append newline
         print(f"BUILD-LOG: {id}: {message.decode(errors='replace')}")
+        append_logs(id, message, type="BUILD")
 
 
 async def listen_test_log(socket: zmq.asyncio.Socket):
@@ -57,14 +59,14 @@ async def listen_test_log(socket: zmq.asyncio.Socket):
         else:
             print(f"TEST-LOG: Unknown job id: {id}")
             continue
-        # add to db, append newline
         print(f"TEST-LOG: {id}: {message.decode(errors='replace')}")
+        append_logs(id, message, type="BUILD")
 
 
 def listen_zmq():
     ctx = zmq.asyncio.Context()
 
-    def create_socket(port, ip=LISTEN_IP, auth=True):
+    def create_socket(port, ip, auth=True):
         sock = ctx.socket(zmq.SUB)
         sock.setsockopt_string(zmq.SUBSCRIBE, "")  # listen for all
         if auth:
@@ -74,8 +76,8 @@ def listen_zmq():
         return sock
 
     build_status = create_socket(BUILD_STATUS_PORT, ip="build_server")
-    build_log = create_socket(BUILD_LOG_PORT)
-    test_log = create_socket(TEST_LOG_PORT)
+    build_log = create_socket(BUILD_LOG_PORT, ip="build_server")
+    test_log = create_socket(TEST_LOG_PORT, ip="provision_server")
     provision_status = create_socket(PROVISION_STATUS_PORT, ip="provision_server")
 
     asyncio.create_task(listen_build_status(build_status))

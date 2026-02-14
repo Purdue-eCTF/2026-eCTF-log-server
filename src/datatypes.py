@@ -27,9 +27,9 @@ class ActionResult(BaseModel):
     id: str
     status: ActionStatus
     commit: Commit
-    startTime: int  # in seconds, set when job is created
-    endTime: Optional[int]  # in seconds, set when job is in FAILED or SUCCESS state
-    statusStartTime: int  # start time of the lastest status, in seconds
+    start: int  # in seconds, set when job is created
+    end: Optional[int]  # in seconds, set when job is in FAILED or SUCCESS state
+    statusStart: int  # start time of the latest status, in seconds
     statusDurations: dict[ActionStatus, int]  # map from status to duration in seconds
 
 
@@ -139,7 +139,7 @@ class SSELogInitialStateResponse(BaseModel):
 
 class SSELogUpdateData(BaseModel):
     type: Literal["BUILD", "TEST"]
-    data: str
+    data: bytes
 
 
 class SSELogUpdateResponse(BaseModel):

@@ -1,4 +1,3 @@
-import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -7,27 +6,8 @@ from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
-from .datatypes import *
 from .listener import listen_zmq
-from .sse import push_db_message, subscribe_db, subscribe_logs
-
-
-# todo: remove
-async def test_stream():
-    while True:
-        push_db_message(
-            SSEInitialStateResponse(
-                data=DBState(
-                    jobs=[],
-                    boards=BoardQueueStatus(
-                        queue=[],
-                        boards=[],
-                    ),
-                    stats=DBStats(totalJobs=0, autoSolveMap={}),
-                )
-            )
-        )
-        await asyncio.sleep(1)
+from .sse import subscribe_db, subscribe_logs
 
 
 @asynccontextmanager
@@ -63,6 +43,7 @@ async def verify_auth(request: Request, call_next):
 # api routes
 
 
+# TODO
 @app.get("/api/jobs/page")
 def get_jobs_page(page: int = 1, query: str = ""):
     """
@@ -74,6 +55,7 @@ def get_jobs_page(page: int = 1, query: str = ""):
     ...
 
 
+# TODO
 @app.get("/api/jobs/stream")
 def get_stream(id: str):
     """
