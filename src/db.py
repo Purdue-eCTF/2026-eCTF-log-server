@@ -120,13 +120,14 @@ def is_end_status(status: ActionStatus) -> bool:
 async def update_attack_status(attack: AttackUpdate):
     conn = await connect()
     sql = """
-    INSERT INTO attack_history (team_name, start_time)
-    VALUES ($1, $2)
+    INSERT INTO attack_history (team_name, start_time, logs)
+    VALUES ($1, $2, $3)
     ON CONFLICT (team_name) DO UPDATE SET
-        start_time = EXCLUDED.start_time;
+        start_time = EXCLUDED.start_time,
+        logs = EXCLUDED.logs;
     """
     try:
-        await conn.execute(sql, attack.team_name, int(time.time()))
+        await conn.execute(sql, attack.team_name, int(time.time()), "")
         await push_stats_update()
     except Exception as e:
         print(f"Error updating attack status for team {attack.team_name}: {e}")
@@ -190,7 +191,6 @@ async def append_action_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]
         id=id,
     )
 
-    # TODO: push to db, add new line while adding to db
     log_text = log.decode(errors="replace")
     column_name = "build_log" if type == "BUILD" else "test_log"
 
@@ -198,8 +198,8 @@ async def append_action_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]
         INSERT INTO dev_logs (action_id, {column_name})
         VALUES ($1, $2)
         ON CONFLICT (action_id)
-        DO UPDATE SET {column_name} = dev_logs.{column_name} || $2;
-    """  # does this add new line ?
+        DO UPDATE SET {column_name} = dev_logs.{column_name} || $2 || E'\\n';
+    """
 
     try:
         await conn.execute(sql, id, log_text)
@@ -223,7 +223,7 @@ async def append_attack_logs(id: str, log: bytes):
         INSERT INTO attack_history (team_name, log)
         VALUES ($1, $2)
         ON CONFLICT (team_name)
-        DO UPDATE SET log = attack_history.log || $2;
+        DO UPDATE SET log = attack_history.log || $2 || E'\\n';
     """
 
     try:
