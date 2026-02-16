@@ -66,6 +66,7 @@ async def listen_test_log(socket: zmq.asyncio.Socket):
         await append_logs(id, message, type="TEST")
 
 
+# TODO: add flag submission endpoint
 def listen_zmq():
     ctx = zmq.asyncio.Context()
 

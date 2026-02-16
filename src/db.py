@@ -40,7 +40,7 @@ async def update_action_statuses(actions: list[ActionResult]):
     for action in actions:
         # TODO: update db, set statusStart, end, statusDurations, increment total jobs
         # also push a job update + stats update (since total jobs changed) message to db sse
-        # push_db_message(SSEJobUpdateResponse(data=...))
+        # push_db_message(SSEJobUpdateResponse(data=...)), SSEStatsUpdateResponse(data=...))
         # add edge case where if the action is restarted, we remove end time
         ...
 
@@ -73,8 +73,17 @@ async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
         print(f"Error appending logs for {id}: {e}")
 
 
-# TODO, will add this endpoint later
-async def update_flag_solve_method(challenge_id: str, solve_method: SolveMethod): ...
+async def get_db_stats() -> DBStats:
+    return DBStats(
+        totalJobs=await get_num_jobs(),
+        autoSolveMap=await get_auto_solve_map(),
+    )
+
+
+# TODO
+async def update_flag_solve_method(challenge_id: str, solve_method: SolveMethod):
+    # insert the new entry into db, send SSEStatsUpdateResponse with new stats
+    ...
 
 
 async def get_num_jobs() -> int:
@@ -127,9 +136,7 @@ async def get_initial_db_state() -> DBState:
     return DBState(
         jobs=(await get_paginated_jobs())[0],
         boards=PROVISION_STATUS,
-        stats=DBStats(
-            totalJobs=await get_num_jobs(), autoSolveMap=await get_auto_solve_map()
-        ),
+        stats=await get_db_stats(),
     )
 
 
