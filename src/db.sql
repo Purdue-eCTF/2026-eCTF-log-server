@@ -27,7 +27,7 @@ CREATE TABLE action_history (
     start_time INTEGER NOT NULL,
     end_time INTEGER,
     status_start INTEGER,
-    status_duration JSONB DEFAULT '{}',
+    status_duration JSONB DEFAULT '{}'
 );
 
 CREATE TABLE dev_logs (
