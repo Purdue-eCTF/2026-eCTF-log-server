@@ -1,6 +1,6 @@
 -- deletes data if exists
 DROP TABLE IF EXISTS action_history;
-DROP TABLE IF EXISTS current_state;
+DROP TABLE IF EXISTS logsc;
 DROP TYPE IF EXISTS action_status;
 
 -- ActionStatus

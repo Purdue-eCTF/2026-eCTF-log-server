@@ -1,4 +1,7 @@
+import json
+import asyncpg
 from typing import Literal
+from .config import DB_HOST, DB_NAME, DB_USER, DB_PASS, DB_PORT
 
 from .datatypes import (
     ActionResult,
@@ -30,7 +33,7 @@ def update_action_statuses(actions: list[ActionResult]):
         ...
 
 
-def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
+async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
     from .sse import push_log_message
 
     push_log_message(
@@ -39,6 +42,27 @@ def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
     )
 
     # TODO: push to db, add new line while adding to db
+    log_text = log.decode(errors='replace')
+    column_name = "build_log" if type == "BUILD" else "test_log"
+
+    sql = f"""
+        INSERT INTO logs (action_id, {column_name})
+        VALUES ($1, $2)
+        ON CONFLICT (action_id)
+        DO UPDATE SET {column_name} = logs.{column_name} || $2;
+    """
+
+    conn = await asyncpg.connect(
+        user=DB_USER, 
+        password=DB_PASS, 
+        database=DB_NAME, 
+        host=DB_HOST,
+        port=DB_PORT
+    )
+    try:
+        await conn.execute(sql, id, log_text)
+    finally:
+        await conn.close()
 
 
 # TODO
