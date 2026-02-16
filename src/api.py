@@ -49,7 +49,6 @@ app.add_middleware(
 PAGE_SIZE = 10
 
 
-# TODO
 @app.get("/api/jobs/page")
 async def get_jobs_page(page: int = 1, query: str = ""):
     """
@@ -68,7 +67,6 @@ async def get_jobs_page(page: int = 1, query: str = ""):
     return JSONResponse(content=resp.model_dump())
 
 
-# TODO
 @app.get("/api/jobs/stream")
 async def get_stream(id: str):
     """

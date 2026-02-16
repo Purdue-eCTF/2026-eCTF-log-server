@@ -73,7 +73,7 @@ async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
         print(f"Error appending logs for {id}: {e}")
 
 
-# TODO
+# TODO, will add this endpoint later
 async def update_flag_solve_method(challenge_id: str, solve_method: SolveMethod): ...
 
 
