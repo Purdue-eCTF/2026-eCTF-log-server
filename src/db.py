@@ -146,4 +146,4 @@ async def list_db():
         return
     result = await conn.fetch(q)
     for row in result:
-        print(row)
+        print(row["table_name"])
