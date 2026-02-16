@@ -255,7 +255,7 @@ async def get_auto_solve_map() -> dict[str, SolveMethod]:
     if conn is None:
         return {}
 
-    sql = "SELECT challenge_id, solve_method FROM attack_history;"
+    sql = "SELECT challenge_id, solve_method FROM solved_challenges;"
     try:
         rows = await conn.fetch(sql)
         return {row["challenge_id"]: row["solve_method"] for row in rows}
