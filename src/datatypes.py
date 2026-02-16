@@ -42,7 +42,6 @@ class AttackResult(BaseModel):
 
 # class for received data
 class ActionUpdate(BaseModel):
-    runId: str
     status: ActionStatus
     commit: Commit
     start: int  # in seconds, set when action is created

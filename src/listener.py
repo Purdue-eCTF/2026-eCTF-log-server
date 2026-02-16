@@ -35,7 +35,6 @@ async def listen_build_status(socket: zmq.asyncio.Socket):
     while True:
         message = await socket.recv()
         try:
-            print(decoder.decode(message))
             status: BuildStatusUpdateReq = BuildStatusUpdateReq.model_validate(
                 decoder.decode(message)
             )
