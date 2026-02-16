@@ -3,18 +3,34 @@ DROP TABLE IF EXISTS action_history;
 DROP TABLE IF EXISTS current_state;
 DROP TYPE IF EXISTS action_status;
 
+-- ActionStatus
 CREATE TYPE action_status AS ENUM (
     'SUCCESS', 'BUILDING', 'TESTING', 'BUILD_PENDING',
     'TEST_PENDING', 'BUILD_FAILED', 'TEST_FAILED'
 );
 
 CREATE TABLE action_history (
+    -- id + status
     id TEXT PRIMARY KEY,
-    status action_status,
-    commit_hash TEXT,
+    status action_status NOT NULL,
+
+    -- commit
+    commit_hash TEXT NOT NULL,
     commit_name TEXT,
     commit_author TEXT,
-    start_time DOUBLE PRECISION, -- epoch s
-    raw_data TEXT,
+    run_id TEXT, 
+
+    -- time
+    start_time INTEGER NOT NULL,
+    end_time INTEGER,
+    status_start INTEGER,
+    status_duration JSONB DEFAULT '{}', 
+
     recorded_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE logs (
+    action_id TEXT PRIMARY KEY REFERENCES action_history(id) ON DELETE CASCADE,
+    build_log TEXT DEFAULT '',
+    test_log TEXT DEFAULT ''
+)
