@@ -46,7 +46,7 @@ async def listen_build_log(socket: zmq.asyncio.Socket):
         if id.endswith("-build"):
             id = id[:-6]
         else:
-            print(f"BUILD-LOG: Unknown job id: {id}")
+            print(f"BUILD-LOG: Unknown action id: {id}")
             continue
         print(f"BUILD-LOG: {id}: {message.decode(errors='replace')}")
         await append_logs(id, message, type="BUILD")
@@ -60,13 +60,13 @@ async def listen_test_log(socket: zmq.asyncio.Socket):
         if id.endswith("-test"):
             id = id[:-5]
         else:
-            print(f"TEST-LOG: Unknown job id: {id}")
+            print(f"TEST-LOG: Unknown action id: {id}")
             continue
         print(f"TEST-LOG: {id}: {message.decode(errors='replace')}")
         await append_logs(id, message, type="TEST")
 
 
-# TODO: add flag submission endpoint
+# TODO: add flag submission endpoint, listen for attacks
 def listen_zmq():
     ctx = zmq.asyncio.Context()
 

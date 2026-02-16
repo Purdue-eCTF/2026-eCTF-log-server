@@ -19,26 +19,32 @@ CREATE TABLE action_history (
 
     -- commit
     commit_hash TEXT NOT NULL,
-    commit_name TEXT,
-    commit_author TEXT,
-    run_id TEXT,
+    commit_name TEXT NOT NULL,
+    commit_author TEXT NOT NULL,
+    run_id TEXT NOT NULL,
 
     -- time
     start_time INTEGER NOT NULL,
     end_time INTEGER,
     status_start INTEGER,
     status_duration JSONB DEFAULT '{}',
-
-    recorded_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE logs (
+CREATE TABLE dev_logs (
     action_id TEXT PRIMARY KEY REFERENCES action_history(id) ON DELETE CASCADE,
     build_log TEXT DEFAULT '',
     test_log TEXT DEFAULT ''
 );
 
-CREATE TABLE flags (
-    challenge_id TEXT PRIMARY KEY,
+CREATE TABLE attack_history (
+    team_id TEXT PRIMARY KEY,
+    start_time INTEGER NOT NULL,
+    end_time INTEGER,
+    log TEXT DEFAULT ''
+)
+
+CREATE TABLE solved_challenges (
+    team_id TEXT PRIMARY KEY REFERENCES attack_history(id) ON DELETE CASCADE,
+    challenge_id INTEGER NOT NULL,
     solve_method method NOT NULL
 );

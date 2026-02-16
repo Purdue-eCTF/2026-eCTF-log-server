@@ -6,8 +6,8 @@ from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
-from .datatypes import APIJobStreamResponse, APIPageResponse
-from .db import get_jobs_after_id, get_paginated_jobs, init_db
+from .datatypes import APIActionStreamResponse, APIPageResponse
+from .db import get_actions_after_id, get_paginated_actions, init_db
 from .listener import listen_zmq
 from .sse import subscribe_db, subscribe_logs
 
@@ -49,37 +49,37 @@ app.add_middleware(
 PAGE_SIZE = 10
 
 
-@app.get("/api/jobs/page")
-async def get_jobs_page(page: int = 1, query: str = ""):
+@app.get("/api/actions/page")
+async def get_actions_paginated(page: int = 1, query: str = ""):
     """
-    /api/jobs/page: fetch a page of jobs, returns APIPageResponse
+    /api/actions/page: fetch a page of actions, returns APIPageResponse
     query parameters:
-    - page: number (defaults to 1) or id: string (get job by id, returns the page containing the job)
+    - page: number (defaults to 1) or id: string (get action by id, returns the page containing the action)
     - query: string (search query)
     """
-    [jobs, page, totalPages] = await get_paginated_jobs(limit=PAGE_SIZE, filter=query)
+    [actions, page, totalPages] = await get_paginated_actions(
+        page_size=PAGE_SIZE, page=page, filter=query
+    )
     resp = APIPageResponse(
-        jobs=jobs,
+        actions=actions,
         page=page,
         totalPages=totalPages,
     )
-    # fetch jobs from db with search query
     return JSONResponse(content=resp.model_dump())
 
 
-@app.get("/api/jobs/stream")
-async def get_stream(id: str):
+@app.get("/api/actions/stream")
+async def get_actions_streamed(id: str):
     """
-    /api/jobs/stream: fetch more jobs after a given id, returns APIJobStreamResponse
+    /api/actions/stream: fetch more actions after a given id, returns APIActionStreamResponse
     query parameters:
     - id: string
     """
     try:
-        jobs = await get_jobs_after_id(id)
+        actions = await get_actions_after_id(id)
     except Exception:
-        return JSONResponse(status_code=400, content={"error": f"No job {id} found"})
-    resp = APIJobStreamResponse(jobs=jobs)
-    # fetch jobs from db after given id sorted by start time
+        return JSONResponse(status_code=400, content={"error": f"No action {id} found"})
+    resp = APIActionStreamResponse(actions=actions)
     return JSONResponse(content=resp.model_dump())
 
 
@@ -97,7 +97,7 @@ def stream_db(request: Request):
 @app.get("/sse/logs")
 def stream_logs(request: Request, id: str):
     """
-    /sse/logs: stream log updates for a given job
+    /sse/logs: stream log updates for a given action
     query parameters:
     - id: string
     """

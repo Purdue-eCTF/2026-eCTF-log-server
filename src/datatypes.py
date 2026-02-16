@@ -27,31 +27,29 @@ class ActionResult(BaseModel):
     id: str
     status: ActionStatus
     commit: Commit
-    start: int  # in seconds, set when job is created
-    end: Optional[int]  # in seconds, set when job is in FAILED or SUCCESS state
+    start: int  # in seconds, set when action is created
+    end: Optional[int]  # in seconds, set when action is in FAILED or SUCCESS state
     statusStart: int  # start time of the latest status, in seconds
     statusDurations: dict[ActionStatus, int]  # map from status to duration in seconds
 
 
+class AttackResult(BaseModel):
+    team_id: str
+    start_time: int
+    end_time: Optional[int]
+    log: str
+
+
 # class for received data
-class ActionResultRecv(BaseModel):
+class ActionUpdate(BaseModel):
     runId: str
     status: ActionStatus
     commit: Commit
-    start: int  # in seconds, set when job is created
+    start: int  # in seconds, set when action is created
 
 
-class DevAction(ActionResult):
-    type: Literal["DEV"]
-    commit: Commit
-
-
-class AttackAction(ActionResult):
-    type: Literal["ATTACK"]
-    autoSolveMap: dict[str, SolveMethod]  # map from challenge ids to solve method
-
-
-type Action = DevAction | AttackAction
+class AttackUpdate(BaseModel):
+    team_id: str
 
 
 class LogData(BaseModel):
@@ -60,8 +58,8 @@ class LogData(BaseModel):
 
 
 class BuildStatusUpdateReq(BaseModel):
-    active: List[ActionResultRecv] = Field(default_factory=list)
-    queue: List[ActionResultRecv] = Field(default_factory=list)
+    active: List[ActionUpdate] = Field(default_factory=list)
+    queue: List[ActionUpdate] = Field(default_factory=list)
 
 
 class BoardStatus(BaseModel):
@@ -82,7 +80,8 @@ class BoardQueueStatus(BaseModel):
 
 
 class DBStats(BaseModel):
-    totalJobs: int
+    totalActions: int
+    totalAttacks: int
     autoSolveMap: dict[str, SolveMethod]
 
 
@@ -90,13 +89,13 @@ class DBStats(BaseModel):
 
 
 class APIPageResponse(BaseModel):
-    jobs: List[ActionResult]
+    actions: List[ActionResult]
     page: int
     totalPages: int
 
 
-class APIJobStreamResponse(BaseModel):
-    jobs: List[ActionResult]
+class APIActionStreamResponse(BaseModel):
+    actions: List[ActionResult]
 
 
 # sse routes
@@ -105,7 +104,7 @@ class APIJobStreamResponse(BaseModel):
 
 
 class DBState(BaseModel):
-    jobs: List[ActionResult]
+    actions: List[ActionResult]
     boards: BoardQueueStatus
     stats: DBStats
 
@@ -115,8 +114,8 @@ class SSEInitialStateResponse(BaseModel):
     data: DBState
 
 
-class SSEJobUpdateResponse(BaseModel):
-    type: Literal["JOB_UPDATE"] = "JOB_UPDATE"
+class SSEActionUpdateResponse(BaseModel):
+    type: Literal["ACTION_UPDATE"] = "ACTION_UPDATE"
     data: List[ActionResult]
 
 
@@ -130,9 +129,9 @@ class SSEStatsUpdateResponse(BaseModel):
     data: DBStats
 
 
-type SSEDBReponse = (
+type SSEDBResponse = (
     SSEInitialStateResponse
-    | SSEJobUpdateResponse
+    | SSEActionUpdateResponse
     | SSEBoardUpdateResponse
     | SSEStatsUpdateResponse
 )

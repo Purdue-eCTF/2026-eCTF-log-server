@@ -1,3 +1,5 @@
+import json
+import time
 from typing import Literal
 
 import asyncpg
@@ -5,15 +7,20 @@ import asyncpg
 from .config import DB_HOST, DB_NAME, DB_PASS, DB_PORT, DB_USER
 from .datatypes import (
     ActionResult,
-    ActionResultRecv,
+    ActionStatus,
+    ActionUpdate,
+    AttackUpdate,
     BoardQueueStatus,
+    Commit,
     DBState,
     DBStats,
     LogData,
     SolveMethod,
+    SSEActionUpdateResponse,
     SSEBoardUpdateResponse,
     SSELogUpdateData,
     SSELogUpdateResponse,
+    SSEStatsUpdateResponse,
 )
 
 PROVISION_STATUS = BoardQueueStatus(boards=[], queue=[])
@@ -27,6 +34,71 @@ async def init_db():
     )
 
 
+def record_to_action_result(record: asyncpg.Record) -> ActionResult:
+    return ActionResult(
+        id=record["id"],
+        status=record["status"],
+        commit=Commit(
+            hash=record["commit_hash"],
+            name=record["commit_name"],
+            author=record["commit_author"],
+            runId=record["run_id"],
+        ),
+        start=record["start_time"],
+        end=record["end_time"],
+        statusStart=record["status_start"],
+        statusDurations=json.loads(record["status_duration"]),
+    )
+
+
+async def fetch_action(id: str) -> ActionResult | None:
+    if conn is None:
+        return None
+    record = await conn.fetchrow("SELECT * FROM action_history WHERE id = $1;", id)
+    if record is None:
+        return None
+
+    return record_to_action_result(record)
+
+
+async def commit_action(action: ActionResult):
+    if conn is None:
+        return
+    await conn.execute(
+        """
+        INSERT INTO action_history (id, status, commit_hash, commit_name, commit_author, run_id, start_time, end_time, status_start, status_duration)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        ON CONFLICT (id) DO UPDATE SET
+            status = EXCLUDED.status,
+            commit_hash = EXCLUDED.commit_hash,
+            commit_name = EXCLUDED.commit_name,
+            commit_author = EXCLUDED.commit_author,
+            run_id = EXCLUDED.run_id,
+            start_time = EXCLUDED.start_time,
+            end_time = EXCLUDED.end_time,
+            status_start = EXCLUDED.status_start,
+            status_duration = EXCLUDED.status_duration;
+        """,
+        action.id,
+        action.status,
+        action.commit.hash,
+        action.commit.name,
+        action.commit.author,
+        action.commit.runId,
+        action.start,
+        action.end,
+        action.statusStart,
+        json.dumps(action.statusDurations),
+    )
+
+
+async def push_stats_update():
+    from .sse import push_db_message
+
+    stats = await get_db_stats()
+    push_db_message(SSEStatsUpdateResponse(data=stats))
+
+
 def update_provision_status(status: BoardQueueStatus):
     from .sse import push_db_message
 
@@ -35,15 +107,67 @@ def update_provision_status(status: BoardQueueStatus):
     PROVISION_STATUS = status
 
 
-async def update_action_statuses(actions: list[ActionResultRecv]):
+def is_end_status(status: ActionStatus) -> bool:
+    return status in ["BUILD_FAILED", "TEST_FAILED", "SUCCESS"]
+
+
+async def update_attack_status(attack: AttackUpdate):
+    if conn is None:
+        return
+    sql = """
+    INSERT INTO attack_history (team_id, start_time)
+    VALUES ($1, $2)
+    ON CONFLICT (team_id) DO UPDATE SET
+        start_time = EXCLUDED.start_time;
+    """
+    try:
+        await conn.execute(sql, attack.team_id, int(time.time()))
+        await push_stats_update()
+    except Exception as e:
+        print(f"Error updating attack status for team {attack.team_id}: {e}")
+
+
+async def update_action_statuses(actions: list[ActionUpdate]):
+    if conn is None:
+        return
     from .sse import push_db_message
 
+    updates: list[ActionResult] = []
+    now = int(time.time())
+
     for action in actions:
-        # TODO: update db, set statusStart, end, statusDurations, increment total jobs
-        # also push a job update + stats update (since total jobs changed) message to db sse
-        # push_db_message(SSEJobUpdateResponse(data=...)), SSEStatsUpdateResponse(data=...))
-        # add edge case where if the action is restarted, we remove end time
-        ...
+        changed = False
+        state = await fetch_action(action.runId)
+        # Action rerun
+        if state is None or (
+            is_end_status(state.status) and not is_end_status(action.status)
+        ):
+            state = ActionResult(
+                id=action.runId,
+                status=action.status,
+                commit=action.commit,
+                start=action.start,
+                end=None,
+                statusStart=action.start,
+                statusDurations={},
+            )
+            # clear logs
+            await conn.execute("DELETE FROM logs WHERE action_id = $1;", action.runId)
+            changed = True
+        if state.status != action.status:
+            status_duration = now - state.statusStart
+            state.statusStart = now
+            state.statusDurations[state.status] = status_duration
+            state.status = action.status
+            changed = True
+        if is_end_status(action.status):
+            state.end = now
+        if not changed:
+            continue
+        await commit_action(state)
+        updates.append(state)
+    push_db_message(SSEActionUpdateResponse(data=updates))
+    await push_stats_update()
 
 
 async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
@@ -62,10 +186,10 @@ async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
     column_name = "build_log" if type == "BUILD" else "test_log"
 
     sql = f"""
-        INSERT INTO logs (action_id, {column_name})
+        INSERT INTO dev_logs (action_id, {column_name})
         VALUES ($1, $2)
         ON CONFLICT (action_id)
-        DO UPDATE SET {column_name} = logs.{column_name} || $2;
+        DO UPDATE SET {column_name} = dev_logs.{column_name} || $2;
     """  # does this add new line ?
 
     try:
@@ -76,18 +200,45 @@ async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
 
 async def get_db_stats() -> DBStats:
     return DBStats(
-        totalJobs=await get_num_jobs(),
+        totalActions=await get_num_actions(),
+        totalAttacks=await get_num_attacks(),
         autoSolveMap=await get_auto_solve_map(),
     )
 
 
-# TODO
-async def update_flag_solve_method(challenge_id: str, solve_method: SolveMethod):
-    # insert the new entry into db, send SSEStatsUpdateResponse with new stats
-    ...
+async def update_flag_solve_method(
+    team_id: str, challenge_id: str, solve_method: SolveMethod
+):
+    if conn is None:
+        return
+    sql = """
+    INSERT INTO attack_history (team_id, challenge_id, solve_method)
+    VALUES ($1, $2, $3)
+    ON CONFLICT (team_id, challenge_id) DO UPDATE SET solve_method = EXCLUDED.solve_method;
+    """
+    try:
+        await conn.execute(sql, team_id, challenge_id, solve_method)
+        await push_stats_update()
+    except Exception as e:
+        print(
+            f"Error updating flag solve method for team {team_id} and challenge {challenge_id}: {e}"
+        )
 
 
-async def get_num_jobs() -> int:
+async def get_num_attacks() -> int:
+    if conn is None:
+        return 0
+
+    sql = "SELECT COUNT(*) FROM attack_history;"
+    try:
+        result = await conn.fetchval(sql)
+        return result if result is not None else 0
+    except Exception as e:
+        print(f"Error fetching number of attacks: {e}")
+        return 0
+
+
+async def get_num_actions() -> int:
     if conn is None:
         return 0
 
@@ -96,7 +247,7 @@ async def get_num_jobs() -> int:
         result = await conn.fetchval(sql)
         return result if result is not None else 0
     except Exception as e:
-        print(f"Error fetching number of jobs: {e}")
+        print(f"Error fetching number of actions: {e}")
         return 0
 
 
@@ -104,7 +255,7 @@ async def get_auto_solve_map() -> dict[str, SolveMethod]:
     if conn is None:
         return {}
 
-    sql = "SELECT challenge_id, solve_method FROM flags;"
+    sql = "SELECT challenge_id, solve_method FROM attack_history;"
     try:
         rows = await conn.fetch(sql)
         return {row["challenge_id"]: row["solve_method"] for row in rows}
@@ -113,33 +264,80 @@ async def get_auto_solve_map() -> dict[str, SolveMethod]:
         return {}
 
 
-async def get_paginated_jobs(
-    limit: int = 10, filter: str | None = None
+async def get_paginated_actions(
+    page_size: int = 10, page: int = 1, filter: str | None = None
 ) -> tuple[list[ActionResult], int, int]:
+    if conn is None:
+        return ([], 1, 1)
+
+    sql = """
+    SELECT * FROM action_history
+    WHERE commit_name ILIKE $1 OR commit_author ILIKE $1 OR commit_hash ILIKE $1 or run_id ILIKE $1
+    ORDER BY start_time DESC
+    LIMIT $2 OFFSET $3;
     """
-    Fetch a page of jobs with a query
-    If page is out of bounds, return empty list and clamp the page number to the valid range
-    """
-    ...  # TODO
-    return ([], 1, 1)  # jobs, current_page, total_pages
+    safe_filter = filter.replace("%", "\\%").replace("_", "\\_") if filter else None
+    try:
+        filter_value = f"%{safe_filter}%" if safe_filter else "%"
+        records = await conn.fetch(sql, filter_value, page_size, (page - 1) * page_size)
+        actions = [record_to_action_result(record) for record in records]
+        total_records = await conn.fetchval(
+            """
+            SELECT COUNT(*) FROM action_history
+            WHERE commit_name ILIKE $1 OR commit_author ILIKE $1 OR commit_hash ILIKE $1 or run_id ILIKE $1;
+            """,
+            filter_value,
+        )
+        if total_records is None:
+            raise Exception("Failed to fetch total record count")
+        total_pages = (total_records + page_size - 1) // page_size
+        return actions, max(1, min(page, total_pages)), total_pages
+    except Exception as e:
+        print(f"Error fetching paginated actions: {e}")
+
+    return ([], 1, 1)  # actions, current_page, total_pages
 
 
-async def get_jobs_after_id(id: str) -> list[ActionResult]:
+async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
     """
-    Fetch jobs after a given id, sorted by start time
+    Fetch actions after a given id, sorted by start time
     Throw an error if the id is not found
     """
-    ...  # TODO
+    if conn is None:
+        return []
+
+    sql = """
+    SELECT * FROM action_history
+    WHERE start_time > (SELECT start_time FROM action_history WHERE id = $1)
+    ORDER BY start_time ASC;
+    LIMIT $2;
+    """
+
+    try:
+        records = await conn.fetch(sql, id, limit)
+        return [record_to_action_result(record) for record in records]
+    except Exception as e:
+        print(f"Error fetching actions after id {id}: {e}")
     return []
 
 
 async def get_initial_db_state() -> DBState:
     return DBState(
-        jobs=(await get_paginated_jobs())[0],
+        actions=(await get_paginated_actions())[0],
         boards=PROVISION_STATUS,
         stats=await get_db_stats(),
     )
 
 
-# TODO
-async def get_logs_for_job(id: str) -> LogData: ...
+async def get_logs_for_action(id: str) -> LogData:
+    if conn is None:
+        return LogData(buildLog="", testLog="")
+    sql = "SELECT build_log, test_log FROM dev_logs WHERE action_id = $1;"
+    try:
+        record = await conn.fetchrow(sql, id)
+        if record is None:
+            return LogData(buildLog="", testLog="")
+        return LogData(buildLog=record["build_log"], testLog=record["test_log"])
+    except Exception as e:
+        print(f"Error fetching logs for {id}: {e}")
+        return LogData(buildLog="", testLog="")
