@@ -38,7 +38,7 @@ CREATE TABLE logs (
     test_log TEXT DEFAULT ''
 );
 
-CREATE TABLE flags {
+CREATE TABLE flags (
     challenge_id TEXT PRIMARY KEY,
     solve_method method NOT NULL
-};
+);
