@@ -34,9 +34,9 @@ class ActionResult(BaseModel):
 
 
 class AttackResult(BaseModel):
-    team_id: str
-    start_time: int
-    end_time: Optional[int]
+    teamName: str
+    start: int
+    end: Optional[int]
     log: str
 
 
@@ -49,7 +49,7 @@ class ActionUpdate(BaseModel):
 
 
 class AttackUpdate(BaseModel):
-    team_id: str
+    team_name: str
 
 
 class LogData(BaseModel):
@@ -88,14 +88,24 @@ class DBStats(BaseModel):
 # api routes
 
 
-class APIPageResponse(BaseModel):
-    actions: List[ActionResult]
+class APIActionPageResponse(BaseModel):
+    data: List[ActionResult]
     page: int
     totalPages: int
 
 
 class APIActionStreamResponse(BaseModel):
-    actions: List[ActionResult]
+    data: List[ActionResult]
+
+
+class APIAttackPageResponse(BaseModel):
+    data: List[AttackResult]
+    page: int
+    totalPages: int
+
+
+class APIAttackStreamResponse(BaseModel):
+    data: List[AttackResult]
 
 
 # sse routes
@@ -105,6 +115,7 @@ class APIActionStreamResponse(BaseModel):
 
 class DBState(BaseModel):
     actions: List[ActionResult]
+    attacks: List[AttackResult]
     boards: BoardQueueStatus
     stats: DBStats
 

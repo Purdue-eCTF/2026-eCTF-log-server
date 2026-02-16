@@ -6,8 +6,19 @@ from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
-from .datatypes import APIActionStreamResponse, APIPageResponse
-from .db import get_actions_after_id, get_paginated_actions, init_db
+from .datatypes import (
+    APIActionPageResponse,
+    APIActionStreamResponse,
+    APIAttackPageResponse,
+    APIAttackStreamResponse,
+)
+from .db import (
+    get_actions_after_id,
+    get_attacks_after_id,
+    get_paginated_actions,
+    get_paginated_attacks,
+    init_db,
+)
 from .listener import listen_zmq
 from .sse import subscribe_db, subscribe_logs
 
@@ -50,18 +61,12 @@ PAGE_SIZE = 10
 
 
 @app.get("/api/actions/page")
-async def get_actions_paginated(page: int = 1, query: str = ""):
-    """
-    /api/actions/page: fetch a page of actions, returns APIPageResponse
-    query parameters:
-    - page: number (defaults to 1) or id: string (get action by id, returns the page containing the action)
-    - query: string (search query)
-    """
+async def get_actions_paginated(page: int = 1, query: str = "", id: str | None = None):
     [actions, page, totalPages] = await get_paginated_actions(
-        page_size=PAGE_SIZE, page=page, filter=query
+        page_size=PAGE_SIZE, page=page, filter=query, id=id
     )
-    resp = APIPageResponse(
-        actions=actions,
+    resp = APIActionPageResponse(
+        data=actions,
         page=page,
         totalPages=totalPages,
     )
@@ -70,16 +75,34 @@ async def get_actions_paginated(page: int = 1, query: str = ""):
 
 @app.get("/api/actions/stream")
 async def get_actions_streamed(id: str):
-    """
-    /api/actions/stream: fetch more actions after a given id, returns APIActionStreamResponse
-    query parameters:
-    - id: string
-    """
     try:
         actions = await get_actions_after_id(id)
     except Exception:
         return JSONResponse(status_code=400, content={"error": f"No action {id} found"})
-    resp = APIActionStreamResponse(actions=actions)
+    resp = APIActionStreamResponse(data=actions)
+    return JSONResponse(content=resp.model_dump())
+
+
+@app.get("/api/attacks/page")
+async def get_attacks_paginated(page: int = 1, query: str = "", id: str | None = None):
+    [attacks, page, totalPages] = await get_paginated_attacks(
+        page_size=PAGE_SIZE, page=page, filter=query, id=id
+    )
+    resp = APIAttackPageResponse(
+        data=attacks,
+        page=page,
+        totalPages=totalPages,
+    )
+    return JSONResponse(content=resp.model_dump())
+
+
+@app.get("/api/attacks/stream")
+async def get_attacks_streamed(id: str):
+    try:
+        attacks = await get_attacks_after_id(id)
+    except Exception:
+        return JSONResponse(status_code=400, content={"error": f"No attack {id} found"})
+    resp = APIAttackStreamResponse(data=attacks)
     return JSONResponse(content=resp.model_dump())
 
 
@@ -94,10 +117,10 @@ def stream_db(request: Request):
     return EventSourceResponse(subscribe_db(request))
 
 
-@app.get("/sse/logs")
-def stream_logs(request: Request, id: str):
+@app.get("/sse/actions/logs")
+def stream_action_logs(request: Request, id: str):
     """
-    /sse/logs: stream log updates for a given action
+    /sse/actions/logs: stream log updates for a given action
     query parameters:
     - id: string
     """

@@ -9,6 +9,7 @@ from .datatypes import (
     ActionResult,
     ActionStatus,
     ActionUpdate,
+    AttackResult,
     AttackUpdate,
     BoardQueueStatus,
     Commit,
@@ -48,6 +49,15 @@ def record_to_action_result(record: asyncpg.Record) -> ActionResult:
         end=record["end_time"],
         statusStart=record["status_start"],
         statusDurations=json.loads(record["status_duration"]),
+    )
+
+
+def record_to_attack_result(record: asyncpg.Record) -> AttackResult:
+    return AttackResult(
+        teamName=record["team_name"],
+        start=record["start_time"],
+        end=record["end_time"],
+        log=record["log"],
     )
 
 
@@ -115,16 +125,16 @@ async def update_attack_status(attack: AttackUpdate):
     if conn is None:
         return
     sql = """
-    INSERT INTO attack_history (team_id, start_time)
+    INSERT INTO attack_history (team_name, start_time)
     VALUES ($1, $2)
-    ON CONFLICT (team_id) DO UPDATE SET
+    ON CONFLICT (team_name) DO UPDATE SET
         start_time = EXCLUDED.start_time;
     """
     try:
-        await conn.execute(sql, attack.team_id, int(time.time()))
+        await conn.execute(sql, attack.team_name, int(time.time()))
         await push_stats_update()
     except Exception as e:
-        print(f"Error updating attack status for team {attack.team_id}: {e}")
+        print(f"Error updating attack status for team {attack.team_name}: {e}")
 
 
 async def update_action_statuses(actions: list[ActionUpdate]):
@@ -207,21 +217,21 @@ async def get_db_stats() -> DBStats:
 
 
 async def update_flag_solve_method(
-    team_id: str, challenge_id: str, solve_method: SolveMethod
+    team_name: str, challenge_id: str, solve_method: SolveMethod
 ):
     if conn is None:
         return
     sql = """
-    INSERT INTO attack_history (team_id, challenge_id, solve_method)
+    INSERT INTO attack_history (team_name, challenge_id, solve_method)
     VALUES ($1, $2, $3)
-    ON CONFLICT (team_id, challenge_id) DO UPDATE SET solve_method = EXCLUDED.solve_method;
+    ON CONFLICT (team_name, challenge_id) DO UPDATE SET solve_method = EXCLUDED.solve_method;
     """
     try:
-        await conn.execute(sql, team_id, challenge_id, solve_method)
+        await conn.execute(sql, team_name, challenge_id, solve_method)
         await push_stats_update()
     except Exception as e:
         print(
-            f"Error updating flag solve method for team {team_id} and challenge {challenge_id}: {e}"
+            f"Error updating flag solve method for team {team_name} and challenge {challenge_id}: {e}"
         )
 
 
@@ -264,55 +274,112 @@ async def get_auto_solve_map() -> dict[str, SolveMethod]:
         return {}
 
 
-async def get_paginated_actions(
-    page_size: int = 10, page: int = 1, filter: str | None = None
-) -> tuple[list[ActionResult], int, int]:
+async def paginate(
+    filter_cond: str,
+    page_size: int,
+    page: int,
+    filter_value: str | None,
+    table: str,
+    id_field: str,
+    id: str | None = None,
+) -> tuple[list[asyncpg.Record], int, int]:
     if conn is None:
         return ([], 1, 1)
-
-    sql = """
-    SELECT * FROM action_history
-    WHERE commit_name ILIKE $1 OR commit_author ILIKE $1 OR commit_hash ILIKE $1 or run_id ILIKE $1
-    ORDER BY start_time DESC
-    LIMIT $2 OFFSET $3;
-    """
-    safe_filter = filter.replace("%", "\\%").replace("_", "\\_") if filter else None
     try:
-        filter_value = f"%{safe_filter}%" if safe_filter else "%"
-        records = await conn.fetch(sql, filter_value, page_size, (page - 1) * page_size)
-        actions = [record_to_action_result(record) for record in records]
-        total_records = await conn.fetchval(
+        if id is not None:
+            # find page containing the id
+            order_num = await conn.fetchval(
+                f"""
+                SELECT COUNT(*) FROM {table}
+                WHERE start_time >= (SELECT start_time FROM {table} WHERE {id_field} = $1);
+                """,
+                id,
+            )
+            if order_num is None:
+                raise Exception(f"ID {id} not found in {table}")
+            page = (order_num - 1) // page_size + 1
+            sql = f"""
+            SELECT * FROM {table}
+            ORDER BY start_time DESC
+            LIMIT $2 OFFSET $3;
             """
-            SELECT COUNT(*) FROM action_history
-            WHERE commit_name ILIKE $1 OR commit_author ILIKE $1 OR commit_hash ILIKE $1 or run_id ILIKE $1;
+            records = await conn.fetch(
+                sql, filter_value, page_size, (page - 1) * page_size
+            )
+        else:
+            sql = f"""
+            SELECT * FROM {table}
+            WHERE {filter_cond}
+            ORDER BY start_time DESC
+            LIMIT $2 OFFSET $3;
+            """
+            safe_filter = (
+                filter_value.replace("%", "\\%").replace("_", "\\_")
+                if filter_value
+                else None
+            )
+            filter_value = f"%{safe_filter}%" if safe_filter else "%"
+            records = await conn.fetch(
+                sql, filter_value, page_size, (page - 1) * page_size
+            )
+        total_records = await conn.fetchval(
+            f"""
+            SELECT COUNT(*) FROM {table}
+            WHERE {filter_cond};
             """,
             filter_value,
         )
         if total_records is None:
             raise Exception("Failed to fetch total record count")
         total_pages = (total_records + page_size - 1) // page_size
-        return actions, max(1, min(page, total_pages)), total_pages
+        return records, max(1, min(page, total_pages)), total_pages
     except Exception as e:
-        print(f"Error fetching paginated actions: {e}")
+        print(f"Error paginating {table}: {e}")
+        return ([], 1, 1)
 
-    return ([], 1, 1)  # actions, current_page, total_pages
+
+async def get_paginated_actions(
+    page_size: int = 10, page: int = 1, filter: str | None = None, id: str | None = None
+) -> tuple[list[ActionResult], int, int]:
+    records, current_page, total_pages = await paginate(
+        filter_cond="commit_name ILIKE $1 OR commit_author ILIKE $1 OR commit_hash ILIKE $1 or run_id ILIKE $1",
+        page_size=page_size,
+        page=page,
+        filter_value=filter,
+        table="action_history",
+        id=id,
+        id_field="id",
+    )
+    actions = [record_to_action_result(record) for record in records]
+    return actions, current_page, total_pages
+
+
+async def get_paginated_attacks(
+    page_size: int = 10, page: int = 1, filter: str | None = None, id: str | None = None
+) -> tuple[list[AttackResult], int, int]:
+    records, current_page, total_pages = await paginate(
+        filter_cond="team_name ILIKE $1",
+        page_size=page_size,
+        page=page,
+        filter_value=filter,
+        table="attack_history",
+        id=id,
+        id_field="team_name",
+    )
+    attacks = [record_to_attack_result(record) for record in records]
+    return attacks, current_page, total_pages
 
 
 async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
-    """
-    Fetch actions after a given id, sorted by start time
-    Throw an error if the id is not found
-    """
     if conn is None:
         return []
 
     sql = """
     SELECT * FROM action_history
-    WHERE start_time > (SELECT start_time FROM action_history WHERE id = $1)
-    ORDER BY start_time ASC;
+    WHERE start_time < (SELECT start_time FROM action_history WHERE id = $1)
+    ORDER BY start_time DESC;
     LIMIT $2;
     """
-
     try:
         records = await conn.fetch(sql, id, limit)
         return [record_to_action_result(record) for record in records]
@@ -321,9 +388,28 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
     return []
 
 
+async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
+    if conn is None:
+        return []
+
+    sql = """
+    SELECT * FROM attack_history
+    WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
+    ORDER BY start_time DESC;
+    LIMIT $2;
+    """
+    try:
+        records = await conn.fetch(sql, id, limit)
+        return [record_to_attack_result(record) for record in records]
+    except Exception as e:
+        print(f"Error fetching attacks after id {id}: {e}")
+    return []
+
+
 async def get_initial_db_state() -> DBState:
     return DBState(
         actions=(await get_paginated_actions())[0],
+        attacks=(await get_paginated_attacks())[0],
         boards=PROVISION_STATUS,
         stats=await get_db_stats(),
     )

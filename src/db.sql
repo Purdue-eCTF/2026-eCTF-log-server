@@ -37,14 +37,14 @@ CREATE TABLE dev_logs (
 );
 
 CREATE TABLE attack_history (
-    team_id TEXT PRIMARY KEY,
+    team_name TEXT PRIMARY KEY,
     start_time INTEGER NOT NULL,
     end_time INTEGER,
     log TEXT DEFAULT ''
 );
 
 CREATE TABLE solved_challenges (
-    team_id TEXT PRIMARY KEY REFERENCES attack_history(team_id) ON DELETE CASCADE,
+    team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
     challenge_id INTEGER NOT NULL,
     solve_method method NOT NULL
 );
