@@ -1,5 +1,3 @@
--- deletes data if exists
-DROP TABLE IF EXISTS action_history;
 DROP TABLE IF EXISTS logsc;
 DROP TYPE IF EXISTS action_status;
 DROP TYPE IF EXISTS method;

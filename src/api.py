@@ -7,7 +7,7 @@ from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
 from .datatypes import APIJobStreamResponse, APIPageResponse
-from .db import get_jobs_after_id, get_paginated_jobs, init_db
+from .db import get_jobs_after_id, get_paginated_jobs, init_db, list_db
 from .listener import listen_zmq
 from .sse import subscribe_db, subscribe_logs
 
@@ -16,6 +16,7 @@ from .sse import subscribe_db, subscribe_logs
 async def lifespan(app: FastAPI):
     # init db
     await init_db()
+    await list_db()
     listen_zmq()
     yield
     # close db
