@@ -147,13 +147,13 @@ async def update_action_statuses(actions: list[ActionUpdate]):
 
     for action in actions:
         changed = False
-        state = await fetch_action(action.runId)
+        state = await fetch_action(action.commit.runId)
         # Action rerun
         if state is None or (
             is_end_status(state.status) and not is_end_status(action.status)
         ):
             state = ActionResult(
-                id=action.runId,
+                id=action.commit.runId,
                 status=action.status,
                 commit=action.commit,
                 start=action.start,
@@ -162,7 +162,9 @@ async def update_action_statuses(actions: list[ActionUpdate]):
                 statusDurations={},
             )
             # clear logs
-            await conn.execute("DELETE FROM logs WHERE action_id = $1;", action.runId)
+            await conn.execute(
+                "DELETE FROM logs WHERE action_id = $1;", action.commit.runId
+            )
             changed = True
         if state.status != action.status:
             status_duration = now - state.statusStart
