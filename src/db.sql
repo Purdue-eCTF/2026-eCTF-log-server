@@ -36,9 +36,9 @@ CREATE TABLE logs (
     action_id TEXT PRIMARY KEY REFERENCES action_history(id) ON DELETE CASCADE,
     build_log TEXT DEFAULT '',
     test_log TEXT DEFAULT ''
-)
+);
 
 CREATE TABLE flags {
     challenge_id TEXT PRIMARY KEY,
     solve_method method NOT NULL
-}
+};
