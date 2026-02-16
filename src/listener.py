@@ -19,8 +19,9 @@ async def listen_provision_status(socket: zmq.asyncio.Socket):
     print(f"PROVISION-STATUS: Listening on {PROVISION_STATUS_PORT}")
     while True:
         message = await socket.recv()
-        # currently this type is wrong until we fix it on provision server
-        status: BoardQueueStatus = decoder.decode(message)
+        status: BoardQueueStatus = BoardQueueStatus.model_validate(
+            decoder.decode(message)
+        )
         print(f"PROVISION-STATUS: {status}")
         update_provision_status(status)
 
@@ -30,7 +31,9 @@ async def listen_build_status(socket: zmq.asyncio.Socket):
     print(f"BUILD-STATUS: Listening on {BUILD_STATUS_PORT}")
     while True:
         message = await socket.recv()
-        status: BuildStatusUpdateReq = decoder.decode(message)
+        status: BuildStatusUpdateReq = BuildStatusUpdateReq.model_validate(
+            decoder.decode(message)
+        )
         print(f"BUILD-STATUS: {status}")
         update_action_statuses(status.active + status.queue)
 
