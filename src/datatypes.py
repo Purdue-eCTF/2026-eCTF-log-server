@@ -33,6 +33,14 @@ class ActionResult(BaseModel):
     statusDurations: dict[ActionStatus, int]  # map from status to duration in seconds
 
 
+# class for received data
+class ActionResultRecv(BaseModel):
+    runId: str
+    status: ActionStatus
+    commit: Commit
+    start: int  # in seconds, set when job is created
+
+
 class DevAction(ActionResult):
     type: Literal["DEV"]
     commit: Commit
@@ -52,8 +60,8 @@ class LogData(BaseModel):
 
 
 class BuildStatusUpdateReq(BaseModel):
-    active: List[ActionResult] = Field(default_factory=list)
-    queue: List[ActionResult] = Field(default_factory=list)
+    active: List[ActionResultRecv] = Field(default_factory=list)
+    queue: List[ActionResultRecv] = Field(default_factory=list)
 
 
 class BoardStatus(BaseModel):

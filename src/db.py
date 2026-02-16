@@ -34,7 +34,7 @@ def update_provision_status(status: BoardQueueStatus):
     PROVISION_STATUS = status
 
 
-async def update_action_statuses(actions: list[ActionResult]):
+async def update_action_statuses(actions: list[ActionResultRecv]):
     from .sse import push_db_message
 
     for action in actions:
