@@ -37,7 +37,10 @@ class AttackResult(BaseModel):
     teamName: str
     start: int
     end: Optional[int]
-    log: str
+
+
+class AttackData(BaseModel):
+    log: Optional[str]
 
 
 # class for received data
@@ -51,7 +54,7 @@ class AttackUpdate(BaseModel):
     team_name: str
 
 
-class LogData(BaseModel):
+class ActionData(BaseModel):
     buildLog: Optional[str]
     testLog: Optional[str]
 
@@ -146,22 +149,37 @@ type SSEDBResponse = (
     | SSEStatsUpdateResponse
 )
 
-# /sse/logs
+# /sse/actions/data
 
 
-class SSELogInitialStateResponse(BaseModel):
+class SSEActionInitialState(BaseModel):
     type: Literal["INITIAL_STATE"] = "INITIAL_STATE"
-    data: LogData
+    data: ActionData
 
 
-class SSELogUpdateData(BaseModel):
+class SSEActionLogData(BaseModel):
     type: Literal["BUILD", "TEST"]
     data: bytes
 
 
-class SSELogUpdateResponse(BaseModel):
+class SSEActionUpdateLogs(BaseModel):
     type: Literal["UPDATE"] = "UPDATE"
-    data: SSELogUpdateData
+    data: SSEActionLogData
 
 
-type SSELogsResponse = SSELogInitialStateResponse | SSELogUpdateResponse
+type SSEActionResponse = SSEActionInitialState | SSEActionUpdateLogs
+
+# /sse/attacks/data
+
+
+class SSEAttackInitialState(BaseModel):
+    type: Literal["INITIAL_STATE"] = "INITIAL_STATE"
+    data: AttackData
+
+
+class SSEAttackUpdateLog(BaseModel):
+    type: Literal["LOG_UPDATE"] = "LOG_UPDATE"
+    data: bytes
+
+
+type SSEAttackResponse = SSEAttackInitialState | SSEAttackUpdateLog

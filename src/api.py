@@ -17,16 +17,13 @@ from .db import (
     get_attacks_after_id,
     get_paginated_actions,
     get_paginated_attacks,
-    init_db,
 )
 from .listener import listen_zmq
-from .sse import subscribe_db, subscribe_logs
+from .sse import subscribe_action, subscribe_attack, subscribe_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # init db
-    await init_db()
     listen_zmq()
     yield
     # close db
@@ -117,11 +114,21 @@ def stream_db(request: Request):
     return EventSourceResponse(subscribe_db(request))
 
 
-@app.get("/sse/actions/logs")
-def stream_action_logs(request: Request, id: str):
+@app.get("/sse/actions/{id}")
+def stream_action_data(request: Request, id: str):
     """
-    /sse/actions/logs: stream log updates for a given action
+    /sse/actions/data: stream log updates for a given action
     query parameters:
     - id: string
     """
-    return EventSourceResponse(subscribe_logs(request, id))
+    return EventSourceResponse(subscribe_action(request, id))
+
+
+@app.get("/sse/attacks/{id}")
+def stream_attack_data(request: Request, id: str):
+    """
+    /sse/attacks/data: stream log updates for a given attack
+    query parameters:
+    - id: string
+    """
+    return EventSourceResponse(subscribe_attack(request, id))

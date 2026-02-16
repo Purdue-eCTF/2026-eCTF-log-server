@@ -6,31 +6,31 @@ import asyncpg
 
 from .config import DB_HOST, DB_NAME, DB_PASS, DB_PORT, DB_USER
 from .datatypes import (
+    ActionData,
     ActionResult,
     ActionStatus,
     ActionUpdate,
+    AttackData,
     AttackResult,
     AttackUpdate,
     BoardQueueStatus,
     Commit,
     DBState,
     DBStats,
-    LogData,
     SolveMethod,
+    SSEActionLogData,
+    SSEActionUpdateLogs,
     SSEActionUpdateResponse,
+    SSEAttackUpdateLog,
     SSEBoardUpdateResponse,
-    SSELogUpdateData,
-    SSELogUpdateResponse,
     SSEStatsUpdateResponse,
 )
 
 PROVISION_STATUS = BoardQueueStatus(boards=[], queue=[])
-conn: asyncpg.Connection | None = None
 
 
-async def init_db():
-    global conn
-    conn = await asyncpg.connect(
+async def connect() -> asyncpg.Connection:
+    return await asyncpg.connect(
         user=DB_USER, password=DB_PASS, database=DB_NAME, host=DB_HOST, port=DB_PORT
     )
 
@@ -57,13 +57,11 @@ def record_to_attack_result(record: asyncpg.Record) -> AttackResult:
         teamName=record["team_name"],
         start=record["start_time"],
         end=record["end_time"],
-        log=record["log"],
     )
 
 
 async def fetch_action(id: str) -> ActionResult | None:
-    if conn is None:
-        return None
+    conn = await connect()
     record = await conn.fetchrow("SELECT * FROM action_history WHERE id = $1;", id)
     if record is None:
         return None
@@ -71,9 +69,7 @@ async def fetch_action(id: str) -> ActionResult | None:
     return record_to_action_result(record)
 
 
-async def commit_action(action: ActionResult):
-    if conn is None:
-        return
+async def commit_action(conn: asyncpg.Connection, action: ActionResult):
     await conn.execute(
         """
         INSERT INTO action_history (id, status, commit_hash, commit_name, commit_author, run_id, start_time, end_time, status_start, status_duration)
@@ -122,8 +118,7 @@ def is_end_status(status: ActionStatus) -> bool:
 
 
 async def update_attack_status(attack: AttackUpdate):
-    if conn is None:
-        return
+    conn = await connect()
     sql = """
     INSERT INTO attack_history (team_name, start_time)
     VALUES ($1, $2)
@@ -138,9 +133,9 @@ async def update_attack_status(attack: AttackUpdate):
 
 
 async def update_action_statuses(actions: list[ActionUpdate]):
-    if conn is None:
-        return
     from .sse import push_db_message
+
+    conn = await connect()
 
     updates: list[ActionResult] = []
     now = int(time.time())
@@ -161,10 +156,13 @@ async def update_action_statuses(actions: list[ActionUpdate]):
                 statusStart=action.start,
                 statusDurations={},
             )
-            # clear logs
-            await conn.execute(
-                "DELETE FROM logs WHERE action_id = $1;", action.commit.runId
-            )
+            # clear logs if exists
+            try:
+                await conn.execute(
+                    "DELETE FROM dev_logs WHERE action_id = $1;", action.commit.runId
+                )
+            except Exception as e:
+                print(f"Error clearing logs for {action.commit.runId}: {e}")
             changed = True
         if state.status != action.status:
             status_duration = now - state.statusStart
@@ -176,20 +174,19 @@ async def update_action_statuses(actions: list[ActionUpdate]):
             state.end = now
         if not changed:
             continue
-        await commit_action(state)
+        await commit_action(conn, state)
         updates.append(state)
     push_db_message(SSEActionUpdateResponse(data=updates))
     await push_stats_update()
 
 
-async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
-    if conn is None:
-        return
+async def append_action_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
+    from .sse import push_action_message
 
-    from .sse import push_log_message
+    conn = await connect()
 
-    push_log_message(
-        SSELogUpdateResponse(data=SSELogUpdateData(data=log, type=type)),
+    push_action_message(
+        SSEActionUpdateLogs(data=SSEActionLogData(data=log, type=type)),
         id=id,
     )
 
@@ -210,6 +207,31 @@ async def append_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]):
         print(f"Error appending logs for {id}: {e}")
 
 
+async def append_attack_logs(id: str, log: bytes):
+    from .sse import push_attack_message
+
+    conn = await connect()
+
+    push_attack_message(
+        SSEAttackUpdateLog(data=log),
+        id=id,
+    )
+
+    # TODO: push to db, add new line while adding to db
+    log_text = log.decode(errors="replace")
+    sql = """
+        INSERT INTO attack_history (team_name, log)
+        VALUES ($1, $2)
+        ON CONFLICT (team_name)
+        DO UPDATE SET log = attack_history.log || $2;
+    """
+
+    try:
+        await conn.execute(sql, id, log_text)
+    except Exception as e:
+        print(f"Error appending logs for {id}: {e}")
+
+
 async def get_db_stats() -> DBStats:
     return DBStats(
         totalActions=await get_num_actions(),
@@ -221,8 +243,7 @@ async def get_db_stats() -> DBStats:
 async def update_flag_solve_method(
     team_name: str, challenge_id: str, solve_method: SolveMethod
 ):
-    if conn is None:
-        return
+    conn = await connect()
     sql = """
     INSERT INTO attack_history (team_name, challenge_id, solve_method)
     VALUES ($1, $2, $3)
@@ -238,9 +259,7 @@ async def update_flag_solve_method(
 
 
 async def get_num_attacks() -> int:
-    if conn is None:
-        return 0
-
+    conn = await connect()
     sql = "SELECT COUNT(*) FROM attack_history;"
     try:
         result = await conn.fetchval(sql)
@@ -251,9 +270,7 @@ async def get_num_attacks() -> int:
 
 
 async def get_num_actions() -> int:
-    if conn is None:
-        return 0
-
+    conn = await connect()
     sql = "SELECT COUNT(*) FROM action_history;"
     try:
         result = await conn.fetchval(sql)
@@ -264,9 +281,7 @@ async def get_num_actions() -> int:
 
 
 async def get_auto_solve_map() -> dict[str, SolveMethod]:
-    if conn is None:
-        return {}
-
+    conn = await connect()
     sql = "SELECT challenge_id, solve_method FROM solved_challenges;"
     try:
         rows = await conn.fetch(sql)
@@ -285,8 +300,7 @@ async def paginate(
     id_field: str,
     id: str | None = None,
 ) -> tuple[list[asyncpg.Record], int, int]:
-    if conn is None:
-        return ([], 1, 1)
+    conn = await connect()
     try:
         if id is not None:
             # find page containing the id
@@ -373,9 +387,7 @@ async def get_paginated_attacks(
 
 
 async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
-    if conn is None:
-        return []
-
+    conn = await connect()
     sql = """
     SELECT * FROM action_history
     WHERE start_time < (SELECT start_time FROM action_history WHERE id = $1)
@@ -391,9 +403,7 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
 
 
 async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
-    if conn is None:
-        return []
-
+    conn = await connect()
     sql = """
     SELECT * FROM attack_history
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
@@ -417,15 +427,27 @@ async def get_initial_db_state() -> DBState:
     )
 
 
-async def get_logs_for_action(id: str) -> LogData:
-    if conn is None:
-        return LogData(buildLog="", testLog="")
+async def get_action_data(id: str) -> ActionData:
+    conn = await connect()
     sql = "SELECT build_log, test_log FROM dev_logs WHERE action_id = $1;"
     try:
         record = await conn.fetchrow(sql, id)
         if record is None:
-            return LogData(buildLog="", testLog="")
-        return LogData(buildLog=record["build_log"], testLog=record["test_log"])
+            return ActionData(buildLog="", testLog="")
+        return ActionData(buildLog=record["build_log"], testLog=record["test_log"])
     except Exception as e:
         print(f"Error fetching logs for {id}: {e}")
-        return LogData(buildLog="", testLog="")
+        return ActionData(buildLog="", testLog="")
+
+
+async def get_attack_data(id: str) -> AttackData:
+    conn = await connect()
+    sql = "SELECT log FROM attack_logs WHERE attack_id = $1;"
+    try:
+        record = await conn.fetchrow(sql, id)
+        if record is None:
+            return AttackData(log="")
+        return AttackData(log=record["log"])
+    except Exception as e:
+        print(f"Error fetching logs for {id}: {e}")
+        return AttackData(log="")

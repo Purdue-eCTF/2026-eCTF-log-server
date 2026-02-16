@@ -11,7 +11,12 @@ from .config import (
     TEST_LOG_PORT,
 )
 from .datatypes import BoardQueueStatus, BuildStatusUpdateReq
-from .db import append_logs, update_action_statuses, update_provision_status
+from .db import (
+    append_action_logs,
+    append_attack_logs,
+    update_action_statuses,
+    update_provision_status,
+)
 
 
 async def listen_provision_status(socket: zmq.asyncio.Socket):
@@ -55,7 +60,7 @@ async def listen_build_log(socket: zmq.asyncio.Socket):
             print(f"BUILD-LOG: Unknown action id: {id}")
             continue
         print(f"BUILD-LOG: {id}: {message.decode(errors='replace')}")
-        await append_logs(id, message, type="BUILD")
+        await append_action_logs(id, message, type="BUILD")
 
 
 async def listen_test_log(socket: zmq.asyncio.Socket):
@@ -69,7 +74,13 @@ async def listen_test_log(socket: zmq.asyncio.Socket):
             print(f"TEST-LOG: Unknown action id: {id}")
             continue
         print(f"TEST-LOG: {id}: {message.decode(errors='replace')}")
-        await append_logs(id, message, type="TEST")
+        try:
+            _ = int(id)
+        except ValueError:
+            # probably an attack log
+            await append_attack_logs(id, message)
+            continue
+        await append_action_logs(id, message, type="TEST")
 
 
 # TODO: add flag submission endpoint, listen for attacks

@@ -3,15 +3,18 @@ from asyncio import Queue
 from fastapi import Request
 
 from .datatypes import (
+    SSEActionInitialState,
+    SSEActionUpdateLogs,
+    SSEAttackInitialState,
+    SSEAttackUpdateLog,
     SSEDBResponse,
     SSEInitialStateResponse,
-    SSELogInitialStateResponse,
-    SSELogUpdateResponse,
 )
-from .db import get_initial_db_state, get_logs_for_action
+from .db import get_action_data, get_attack_data, get_initial_db_state
 
 DB_QUEUE: dict[Request, Queue] = {}
-LOG_QUEUE: dict[str, dict[Request, Queue]] = {}
+ACTION_QUEUE: dict[str, dict[Request, Queue]] = {}
+ATTACK_QUEUE: dict[str, dict[Request, Queue]] = {}
 
 
 def push_db_message(message: SSEDBResponse):
@@ -20,10 +23,17 @@ def push_db_message(message: SSEDBResponse):
         queue.put_nowait(data)
 
 
-def push_log_message(message: SSELogUpdateResponse, id: str):
-    if id not in LOG_QUEUE:
+def push_action_message(message: SSEActionUpdateLogs, id: str):
+    if id not in ACTION_QUEUE:
         return
-    for queue in LOG_QUEUE[id].values():
+    for queue in ACTION_QUEUE[id].values():
+        queue.put_nowait(message)
+
+
+def push_attack_message(message: SSEAttackUpdateLog, id: str):
+    if id not in ATTACK_QUEUE:
+        return
+    for queue in ATTACK_QUEUE[id].values():
         queue.put_nowait(message)
 
 
@@ -47,14 +57,14 @@ async def subscribe_db(request: Request):
     del DB_QUEUE[request]
 
 
-async def subscribe_logs(request: Request, action_id: str):
-    if action_id not in LOG_QUEUE:
-        LOG_QUEUE[action_id] = {}
+async def subscribe_action(request: Request, action_id: str):
+    if action_id not in ACTION_QUEUE:
+        ACTION_QUEUE[action_id] = {}
     queue = Queue()
-    LOG_QUEUE[action_id][request] = queue
+    ACTION_QUEUE[action_id][request] = queue
     yield {
-        "data": SSELogInitialStateResponse(
-            data=await get_logs_for_action(action_id)
+        "data": SSEActionInitialState(
+            data=await get_action_data(action_id)
         ).model_dump_json()
     }
     while True:
@@ -65,6 +75,29 @@ async def subscribe_logs(request: Request, action_id: str):
         # print(f"Sending SSE log message for {action_id}: {message}")
         yield {"data": message}
 
-    del LOG_QUEUE[action_id][request]
-    if len(LOG_QUEUE[action_id]) == 0:
-        del LOG_QUEUE[action_id]
+    del ACTION_QUEUE[action_id][request]
+    if len(ACTION_QUEUE[action_id]) == 0:
+        del ACTION_QUEUE[action_id]
+
+
+async def subscribe_attack(request: Request, action_id: str):
+    if action_id not in ATTACK_QUEUE:
+        ATTACK_QUEUE[action_id] = {}
+    queue = Queue()
+    ATTACK_QUEUE[action_id][request] = queue
+    yield {
+        "data": SSEAttackInitialState(
+            data=await get_attack_data(action_id)
+        ).model_dump_json()
+    }
+    while True:
+        if await request.is_disconnected():
+            break
+
+        message = await queue.get()
+        # print(f"Sending SSE attack log message for {action_id}: {message}")
+        yield {"data": message}
+
+    del ATTACK_QUEUE[action_id][request]
+    if len(ATTACK_QUEUE[action_id]) == 0:
+        del ATTACK_QUEUE[action_id]
