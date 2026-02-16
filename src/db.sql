@@ -44,7 +44,7 @@ CREATE TABLE attack_history (
 );
 
 CREATE TABLE solved_challenges (
-    team_id TEXT PRIMARY KEY REFERENCES attack_history(id) ON DELETE CASCADE,
+    team_id TEXT PRIMARY KEY REFERENCES attack_history(team_id) ON DELETE CASCADE,
     challenge_id INTEGER NOT NULL,
     solve_method method NOT NULL
 );
