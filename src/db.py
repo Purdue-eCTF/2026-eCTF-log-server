@@ -317,11 +317,9 @@ async def paginate(
             sql = f"""
             SELECT * FROM {table}
             ORDER BY start_time DESC
-            LIMIT $2 OFFSET $3;
+            LIMIT $1 OFFSET $2;
             """
-            records = await conn.fetch(
-                sql, filter_value, page_size, (page - 1) * page_size
-            )
+            records = await conn.fetch(sql, page_size, (page - 1) * page_size)
         else:
             sql = f"""
             SELECT * FROM {table}
