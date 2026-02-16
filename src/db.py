@@ -5,6 +5,7 @@ import asyncpg
 from .config import DB_HOST, DB_NAME, DB_PASS, DB_PORT, DB_USER
 from .datatypes import (
     ActionResult,
+    ActionResultRecv,
     BoardQueueStatus,
     DBState,
     DBStats,
