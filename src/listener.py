@@ -63,7 +63,7 @@ async def listen_test_log(socket: zmq.asyncio.Socket):
             print(f"TEST-LOG: Unknown job id: {id}")
             continue
         print(f"TEST-LOG: {id}: {message.decode(errors='replace')}")
-        await append_logs(id, message, type="BUILD")
+        await append_logs(id, message, type="TEST")
 
 
 def listen_zmq():
