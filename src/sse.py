@@ -26,15 +26,17 @@ def push_db_message(message: SSEDBResponse):
 def push_action_message(message: SSEActionUpdateLogs, id: str):
     if id not in ACTION_QUEUE:
         return
+    data = message.model_dump_json()
     for queue in ACTION_QUEUE[id].values():
-        queue.put_nowait(message)
+        queue.put_nowait(data)
 
 
 def push_attack_message(message: SSEAttackUpdateLog, id: str):
     if id not in ATTACK_QUEUE:
         return
+    data = message.model_dump_json()
     for queue in ATTACK_QUEUE[id].values():
-        queue.put_nowait(message)
+        queue.put_nowait(data)
 
 
 async def subscribe_db(request: Request):
