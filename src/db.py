@@ -135,15 +135,3 @@ async def get_initial_db_state() -> DBState:
 
 # TODO
 async def get_logs_for_job(id: str) -> LogData: ...
-
-
-async def list_db():
-    q = """
-    SELECT *
-    FROM information_schema.tables"""
-    if conn is None:
-        print("No database connection")
-        return
-    result = await conn.fetch(q)
-    for row in result:
-        print(row["table_name"])
