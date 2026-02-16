@@ -23,7 +23,7 @@ services:
             - infra
         volumes:
             - postgres_data:/var/lib/postgresql/data
-            - ./db_init:/docker-entrypoint-initdb.d
+            - ./src/db.sql:/docker-entrypoint-initdb.d/create_database.sql
 
 volumes:
     firmware:
