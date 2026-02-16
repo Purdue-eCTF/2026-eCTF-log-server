@@ -19,11 +19,14 @@ async def listen_provision_status(socket: zmq.asyncio.Socket):
     print(f"PROVISION-STATUS: Listening on {PROVISION_STATUS_PORT}")
     while True:
         message = await socket.recv()
-        status: BoardQueueStatus = BoardQueueStatus.model_validate(
-            decoder.decode(message)
-        )
-        print(f"PROVISION-STATUS: {status}")
-        update_provision_status(status)
+        try:
+            status: BoardQueueStatus = BoardQueueStatus.model_validate(
+                decoder.decode(message)
+            )
+            print(f"PROVISION-STATUS: {status}")
+            update_provision_status(status)
+        except Exception as e:
+            print(f"Error processing provision status update: {e}")
 
 
 async def listen_build_status(socket: zmq.asyncio.Socket):
@@ -31,11 +34,15 @@ async def listen_build_status(socket: zmq.asyncio.Socket):
     print(f"BUILD-STATUS: Listening on {BUILD_STATUS_PORT}")
     while True:
         message = await socket.recv()
-        status: BuildStatusUpdateReq = BuildStatusUpdateReq.model_validate(
-            decoder.decode(message)
-        )
-        print(f"BUILD-STATUS: {status}")
-        await update_action_statuses(status.active + status.queue)
+        try:
+            print(decoder.decode(message))
+            status: BuildStatusUpdateReq = BuildStatusUpdateReq.model_validate(
+                decoder.decode(message)
+            )
+            print(f"BUILD-STATUS: {status}")
+            await update_action_statuses(status.active + status.queue)
+        except Exception as e:
+            print(f"Error processing build status update: {e}")
 
 
 async def listen_build_log(socket: zmq.asyncio.Socket):
