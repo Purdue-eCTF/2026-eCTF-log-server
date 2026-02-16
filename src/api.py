@@ -109,7 +109,7 @@ async def get_attacks_streamed(id: str):
 # sse routes
 
 
-@app.get("/sse/db")
+@app.get("/sse/updates")
 def stream_db(request: Request):
     """
     /sse/db: stream database updates
