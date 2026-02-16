@@ -41,7 +41,7 @@ CREATE TABLE attack_history (
     start_time INTEGER NOT NULL,
     end_time INTEGER,
     log TEXT DEFAULT ''
-)
+);
 
 CREATE TABLE solved_challenges (
     team_id TEXT PRIMARY KEY REFERENCES attack_history(id) ON DELETE CASCADE,
