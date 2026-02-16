@@ -2,8 +2,13 @@ from asyncio import Queue
 
 from fastapi import Request
 
-from .datatypes import SSEDBReponse, SSELogsResponse
-from .db import get_initial_db_state
+from .datatypes import (
+    SSEDBReponse,
+    SSEInitialStateResponse,
+    SSELogInitialStateResponse,
+    SSELogUpdateResponse,
+)
+from .db import get_initial_db_state, get_logs_for_job
 
 DB_QUEUE: dict[Request, Queue] = {}
 LOG_QUEUE: dict[str, dict[Request, Queue]] = {}
@@ -15,7 +20,7 @@ def push_db_message(message: SSEDBReponse):
         queue.put_nowait(data)
 
 
-def push_log_message(message: SSELogsResponse, id: str):
+def push_log_message(message: SSELogUpdateResponse, id: str):
     if id not in LOG_QUEUE:
         return
     for queue in LOG_QUEUE[id].values():
@@ -25,7 +30,12 @@ def push_log_message(message: SSELogsResponse, id: str):
 async def subscribe_db(request: Request):
     queue = Queue()
     DB_QUEUE[request] = queue
-    # yield {"data": SSEInitialStateResponse(data=get_initial_db_state()).model_dump_json()}
+
+    yield {
+        "data": SSEInitialStateResponse(
+            data=await get_initial_db_state()
+        ).model_dump_json()
+    }
     while True:
         if await request.is_disconnected():
             break
@@ -42,6 +52,11 @@ async def subscribe_logs(request: Request, id: str):
         LOG_QUEUE[id] = {}
     queue = Queue()
     LOG_QUEUE[id][request] = queue
+    yield {
+        "data": SSELogInitialStateResponse(
+            data=await get_logs_for_job(id)
+        ).model_dump_json()
+    }
     while True:
         if await request.is_disconnected():
             break

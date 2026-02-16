@@ -8,10 +8,6 @@ services:
         ports:
             - "8129:8129"
         restart: always
-#        environment:
-#            POSTGRES_DB: eCTF_2026_logserver
-#            POSTGRES_USER: ryanchan
-#            POSTGRES_PASSWORD: b01lers
         networks:
             - infra
 

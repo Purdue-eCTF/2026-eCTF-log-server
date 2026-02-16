@@ -35,7 +35,7 @@ async def listen_build_status(socket: zmq.asyncio.Socket):
             decoder.decode(message)
         )
         print(f"BUILD-STATUS: {status}")
-        update_action_statuses(status.active + status.queue)
+        await update_action_statuses(status.active + status.queue)
 
 
 async def listen_build_log(socket: zmq.asyncio.Socket):

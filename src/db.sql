@@ -2,11 +2,16 @@
 DROP TABLE IF EXISTS action_history;
 DROP TABLE IF EXISTS logsc;
 DROP TYPE IF EXISTS action_status;
+DROP TYPE IF EXISTS method;
 
 -- ActionStatus
 CREATE TYPE action_status AS ENUM (
     'SUCCESS', 'BUILDING', 'TESTING', 'BUILD_PENDING',
     'TEST_PENDING', 'BUILD_FAILED', 'TEST_FAILED'
+);
+
+CREATE TYPE method AS ENUM (
+    'TESTS', 'SUS'
 );
 
 CREATE TABLE action_history (
@@ -18,13 +23,13 @@ CREATE TABLE action_history (
     commit_hash TEXT NOT NULL,
     commit_name TEXT,
     commit_author TEXT,
-    run_id TEXT, 
+    run_id TEXT,
 
     -- time
     start_time INTEGER NOT NULL,
     end_time INTEGER,
     status_start INTEGER,
-    status_duration JSONB DEFAULT '{}', 
+    status_duration JSONB DEFAULT '{}',
 
     recorded_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -34,3 +39,8 @@ CREATE TABLE logs (
     build_log TEXT DEFAULT '',
     test_log TEXT DEFAULT ''
 )
+
+CREATE TABLE flags {
+    challenge_id TEXT PRIMARY KEY,
+    solve_method method NOT NULL
+}

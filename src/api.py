@@ -7,6 +7,7 @@ from sse_starlette import EventSourceResponse
 
 from .config import AUTH_TOKEN
 from .datatypes import APIJobStreamResponse, APIPageResponse
+from .db import get_jobs_after_id, get_paginated_jobs, init_db
 from .listener import listen_zmq
 from .sse import subscribe_db, subscribe_logs
 
@@ -14,6 +15,7 @@ from .sse import subscribe_db, subscribe_logs
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # init db
+    await init_db()
     listen_zmq()
     yield
     # close db
@@ -44,20 +46,23 @@ app.add_middleware(
 
 # api routes
 
+PAGE_SIZE = 10
+
 
 # TODO
 @app.get("/api/jobs/page")
-def get_jobs_page(page: int = 1, query: str = ""):
+async def get_jobs_page(page: int = 1, query: str = ""):
     """
     /api/jobs/page: fetch a page of jobs, returns APIPageResponse
     query parameters:
     - page: number (defaults to 1) or id: string (get job by id, returns the page containing the job)
     - query: string (search query)
     """
+    [jobs, page, totalPages] = await get_paginated_jobs(limit=PAGE_SIZE, filter=query)
     resp = APIPageResponse(
-        jobs=[],
-        page=1,
-        totalPages=1,
+        jobs=jobs,
+        page=page,
+        totalPages=totalPages,
     )
     # fetch jobs from db with search query
     return JSONResponse(content=resp.model_dump())
@@ -65,15 +70,17 @@ def get_jobs_page(page: int = 1, query: str = ""):
 
 # TODO
 @app.get("/api/jobs/stream")
-def get_stream(id: str):
+async def get_stream(id: str):
     """
     /api/jobs/stream: fetch more jobs after a given id, returns APIJobStreamResponse
     query parameters:
     - id: string
     """
-    resp = APIJobStreamResponse(
-        jobs=[],
-    )
+    try:
+        jobs = await get_jobs_after_id(id)
+    except Exception:
+        return JSONResponse(status_code=400, content={"error": f"No job {id} found"})
+    resp = APIJobStreamResponse(jobs=jobs)
     # fetch jobs from db after given id sorted by start time
     return JSONResponse(content=resp.model_dump())
 
