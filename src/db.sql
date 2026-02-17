@@ -46,6 +46,6 @@ CREATE TABLE attack_history (
 CREATE TABLE solved_challenges (
     team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
     challenge_id INTEGER NOT NULL,
-    method method NOT NULL
+    method method NOT NULL,
     flag TEXT NOT NULL
 );
