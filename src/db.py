@@ -18,6 +18,7 @@ from .datatypes import (
     DBState,
     DBStats,
     SolveMethod,
+    SolveUpdate,
     SSEActionLogData,
     SSEActionUpdateLogs,
     SSEActionUpdateResponse,
@@ -240,9 +241,7 @@ async def get_db_stats() -> DBStats:
     )
 
 
-async def update_flag_solve_method(
-    team_name: str, challenge_id: str, solve_method: SolveMethod
-):
+async def update_flag_solve_method(update: SolveUpdate):
     conn = await connect()
     sql = """
     INSERT INTO attack_history (team_name, challenge_id, solve_method)
@@ -250,11 +249,11 @@ async def update_flag_solve_method(
     ON CONFLICT (team_name, challenge_id) DO UPDATE SET solve_method = EXCLUDED.solve_method;
     """
     try:
-        await conn.execute(sql, team_name, challenge_id, solve_method)
+        await conn.execute(sql, update.team_name, update.challenge_id, update.method)
         await push_stats_update()
     except Exception as e:
         print(
-            f"Error updating flag solve method for team {team_name} and challenge {challenge_id}: {e}"
+            f"Error updating flag solve method for team {update.team_name} and challenge {update.challenge_id}: {e}"
         )
 
 

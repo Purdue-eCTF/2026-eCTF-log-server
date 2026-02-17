@@ -4,19 +4,49 @@ import zmq.asyncio
 from msgspec import json
 
 from .config import (
+    ATTACK_PUSH_PORT,
     BUILD_LOG_PORT,
     BUILD_STATUS_PORT,
+    FLAG_SUBMIT_PORT,
     LISTEN_TOKEN,
     PROVISION_STATUS_PORT,
     TEST_LOG_PORT,
 )
-from .datatypes import BoardQueueStatus, BuildStatusUpdateReq
+from .datatypes import AttackUpdate, BoardQueueStatus, BuildStatusUpdateReq, SolveUpdate
 from .db import (
     append_action_logs,
     append_attack_logs,
     update_action_statuses,
+    update_attack_status,
+    update_flag_solve_method,
     update_provision_status,
 )
+
+
+async def listen_attack_push(socket: zmq.asyncio.Socket):
+    decoder = json.Decoder()
+    print(f"ATTACK-PUSH: Listening on {ATTACK_PUSH_PORT}")
+    while True:
+        message = await socket.recv()
+        try:
+            attack: AttackUpdate = AttackUpdate.model_validate(decoder.decode(message))
+            print(f"ATTACK-PUSH: {attack}")
+            await update_attack_status(attack)
+        except Exception as e:
+            print(f"Error processing attack push update: {e}")
+
+
+async def listen_flag_submit(socket: zmq.asyncio.Socket):
+    decoder = json.Decoder()
+    print(f"FLAG-SUBMIT: Listening on {FLAG_SUBMIT_PORT}")
+    while True:
+        message = await socket.recv()
+        try:
+            solve: SolveUpdate = SolveUpdate.model_validate(decoder.decode(message))
+            print(f"FLAG-SUBMIT: {solve}")
+            await update_flag_solve_method(solve)
+        except Exception as e:
+            print(f"Error processing flag submit update: {e}")
 
 
 async def listen_provision_status(socket: zmq.asyncio.Socket):
@@ -100,8 +130,12 @@ def listen_zmq():
     build_log = create_socket(BUILD_LOG_PORT, ip="build_server")
     test_log = create_socket(TEST_LOG_PORT, ip="provision_server")
     provision_status = create_socket(PROVISION_STATUS_PORT, ip="provision_server")
+    # attack_status = create_socket(ATTACK_STATUS_PORT, ip="scrape-bot")
+    # flag_status = create_socket(FLAG_STATUS_PORT, ip="scrape-bot")
 
     asyncio.create_task(listen_build_status(build_status))
     asyncio.create_task(listen_build_log(build_log))
     asyncio.create_task(listen_test_log(test_log))
     asyncio.create_task(listen_provision_status(provision_status))
+    # asyncio.create_task(listen_attack_status(attack_status))
+    # asyncio.create_task(listen_flag_status(flag_status))

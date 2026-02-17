@@ -54,6 +54,12 @@ class AttackUpdate(BaseModel):
     team_name: str
 
 
+class SolveUpdate(BaseModel):
+    team_name: str
+    challenge_id: int
+    method: SolveMethod
+
+
 class ActionData(BaseModel):
     buildLog: Optional[str]
     testLog: Optional[str]
