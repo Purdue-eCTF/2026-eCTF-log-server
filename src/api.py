@@ -20,6 +20,7 @@ from .db import (
 )
 from .listener import listen_zmq
 from .sse import subscribe_action, subscribe_attack, subscribe_db
+from .unlock import unlock_board
 
 
 @asynccontextmanager
@@ -53,6 +54,13 @@ app.add_middleware(
 
 
 # api routes
+
+
+@app.get("/api/unlock")
+async def unlock(board: str):
+    unlock_board(board)
+    return JSONResponse(content={"status": "success"})
+
 
 PAGE_SIZE = 10
 
