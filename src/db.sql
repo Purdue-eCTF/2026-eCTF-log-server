@@ -39,7 +39,7 @@ CREATE TABLE dev_logs (
 CREATE TABLE attack_history (
     team_name TEXT PRIMARY KEY,
     start_time INTEGER NOT NULL,
-    end_time INTEGER,
+    last_update INTEGER,
     log TEXT DEFAULT ''
 );
 

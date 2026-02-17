@@ -56,7 +56,7 @@ def record_to_attack_result(record: asyncpg.Record) -> AttackResult:
     return AttackResult(
         team=record["team_name"],
         start=record["start_time"],
-        end=record["end_time"],
+        lastUpdate=record["last_update"],
     )
 
 
@@ -120,14 +120,15 @@ def is_end_status(status: ActionStatus) -> bool:
 async def update_attack_status(attack: AttackUpdate):
     conn = await connect()
     sql = """
-    INSERT INTO attack_history (team_name, start_time, logs)
-    VALUES ($1, $2, $3)
+    INSERT INTO attack_history (team_name, start_time, logs, last_update)
+    VALUES ($1, $2, $3, $4)
     ON CONFLICT (team_name) DO UPDATE SET
         start_time = EXCLUDED.start_time,
-        logs = EXCLUDED.logs;
+        logs = EXCLUDED.logs,
+        last_update = EXCLUDED.last_update;
     """
     try:
-        await conn.execute(sql, attack.team, int(time.time()), "")
+        await conn.execute(sql, attack.team, int(time.time()), "", int(time.time()))
         await push_stats_update()
     except Exception as e:
         print(f"Error updating attack status for team {attack.team}: {e}")
@@ -220,14 +221,14 @@ async def append_attack_logs(id: str, log: bytes):
     # TODO: push to db, add new line while adding to db
     log_text = log.decode(errors="replace")
     sql = """
-        INSERT INTO attack_history (team_name, log)
-        VALUES ($1, $2)
+        INSERT INTO attack_history (team_name, log, last_update)
+        VALUES ($1, $2, $3)
         ON CONFLICT (team_name)
-        DO UPDATE SET log = attack_history.log || $2 || E'\\n';
+        DO UPDATE SET log = attack_history.log || $2 || E'\\n', last_update = EXCLUDED.last_update;
     """
 
     try:
-        await conn.execute(sql, id, log_text)
+        await conn.execute(sql, id, log_text, int(time.time()))
     except Exception as e:
         print(f"Error appending logs for {id}: {e}")
 

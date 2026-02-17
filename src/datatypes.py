@@ -36,7 +36,7 @@ class ActionResult(BaseModel):
 class AttackResult(BaseModel):
     team: str
     start: int
-    end: Optional[int]
+    lastUpdate: int
 
 
 class AttackData(BaseModel):
