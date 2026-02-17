@@ -54,10 +54,11 @@ class AttackUpdate(BaseModel):
     team_name: str
 
 
-class SolveUpdate(BaseModel):
+class SolveResult(BaseModel):
     team_name: str
     challenge_id: int
     method: SolveMethod
+    flag: str
 
 
 class ActionData(BaseModel):
@@ -90,7 +91,6 @@ class BoardQueueStatus(BaseModel):
 class DBStats(BaseModel):
     totalActions: int
     totalAttacks: int
-    autoSolveMap: dict[str, SolveMethod]
 
 
 # api routes
@@ -125,6 +125,7 @@ class DBState(BaseModel):
     actions: List[ActionResult]
     attacks: List[AttackResult]
     boards: BoardQueueStatus
+    solves: List[SolveResult]
     stats: DBStats
 
 

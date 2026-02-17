@@ -17,8 +17,7 @@ from .datatypes import (
     Commit,
     DBState,
     DBStats,
-    SolveMethod,
-    SolveUpdate,
+    SolveResult,
     SSEActionLogData,
     SSEActionUpdateLogs,
     SSEActionUpdateResponse,
@@ -237,24 +236,23 @@ async def get_db_stats() -> DBStats:
     return DBStats(
         totalActions=await get_num_actions(),
         totalAttacks=await get_num_attacks(),
-        autoSolveMap=await get_auto_solve_map(),
     )
 
 
-async def update_flag_solve_method(update: SolveUpdate):
+async def update_solve(update: SolveResult):
     conn = await connect()
     sql = """
-    INSERT INTO attack_history (team_name, challenge_id, solve_method)
-    VALUES ($1, $2, $3)
-    ON CONFLICT (team_name, challenge_id) DO UPDATE SET solve_method = EXCLUDED.solve_method;
+    INSERT INTO solved_challenges (team_name, challenge_id, method, flag)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (team_name, challenge_id) DO UPDATE SET method = EXCLUDED.method, flag = EXCLUDED.flag;
     """
     try:
-        await conn.execute(sql, update.team_name, update.challenge_id, update.method)
+        await conn.execute(
+            sql, update.team_name, update.challenge_id, update.method, update.flag
+        )
         await push_stats_update()
     except Exception as e:
-        print(
-            f"Error updating flag solve method for team {update.team_name} and challenge {update.challenge_id}: {e}"
-        )
+        print(f"Error updating flag solve {update}: {e}")
 
 
 async def get_num_attacks() -> int:
@@ -279,15 +277,23 @@ async def get_num_actions() -> int:
         return 0
 
 
-async def get_auto_solve_map() -> dict[str, SolveMethod]:
+async def get_solves() -> list[SolveResult]:
     conn = await connect()
-    sql = "SELECT challenge_id, solve_method FROM solved_challenges;"
+    sql = "SELECT team_name, challenge_id, method, flag FROM solved_challenges;"
     try:
-        rows = await conn.fetch(sql)
-        return {row["challenge_id"]: row["solve_method"] for row in rows}
+        records = await conn.fetch(sql)
+        return [
+            SolveResult(
+                team_name=record["team_name"],
+                challenge_id=record["challenge_id"],
+                method=record["method"],
+                flag=record["flag"],
+            )
+            for record in records
+        ]
     except Exception as e:
-        print(f"Error fetching auto solve map: {e}")
-        return {}
+        print(f"Error fetching solves: {e}")
+        return []
 
 
 async def paginate(
@@ -421,6 +427,7 @@ async def get_initial_db_state() -> DBState:
         attacks=(await get_paginated_attacks())[0],
         boards=PROVISION_STATUS,
         stats=await get_db_stats(),
+        solves=await get_solves(),
     )
 
 
