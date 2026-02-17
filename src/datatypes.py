@@ -34,7 +34,7 @@ class ActionResult(BaseModel):
 
 
 class AttackResult(BaseModel):
-    teamName: str
+    team: str
     start: int
     end: Optional[int]
 
@@ -51,12 +51,12 @@ class ActionUpdate(BaseModel):
 
 
 class AttackUpdate(BaseModel):
-    team_name: str
+    team: str
 
 
 class SolveResult(BaseModel):
-    team_name: str
-    challenge_id: int
+    team: str
+    challengeId: int
     method: SolveMethod
     flag: str
 

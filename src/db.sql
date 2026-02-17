@@ -1,6 +1,6 @@
 DROP TABLE IF EXISTS logsc;
 DROP TYPE IF EXISTS action_status;
-DROP TYPE IF EXISTS method;
+DROP TYPE IF EXISTS solve_method;
 
 -- ActionStatus
 CREATE TYPE action_status AS ENUM (
@@ -8,7 +8,7 @@ CREATE TYPE action_status AS ENUM (
     'TEST_PENDING', 'BUILD_FAILED', 'TEST_FAILED'
 );
 
-CREATE TYPE method AS ENUM (
+CREATE TYPE solve_method AS ENUM (
     'TESTS', 'SUS'
 );
 
@@ -46,6 +46,6 @@ CREATE TABLE attack_history (
 CREATE TABLE solved_challenges (
     team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
     challenge_id INTEGER NOT NULL,
-    method method NOT NULL,
+    method solve_method NOT NULL,
     flag TEXT NOT NULL
 );

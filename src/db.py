@@ -54,7 +54,7 @@ def record_to_action_result(record: asyncpg.Record) -> ActionResult:
 
 def record_to_attack_result(record: asyncpg.Record) -> AttackResult:
     return AttackResult(
-        teamName=record["team_name"],
+        team=record["team_name"],
         start=record["start_time"],
         end=record["end_time"],
     )
@@ -127,10 +127,10 @@ async def update_attack_status(attack: AttackUpdate):
         logs = EXCLUDED.logs;
     """
     try:
-        await conn.execute(sql, attack.team_name, int(time.time()), "")
+        await conn.execute(sql, attack.team, int(time.time()), "")
         await push_stats_update()
     except Exception as e:
-        print(f"Error updating attack status for team {attack.team_name}: {e}")
+        print(f"Error updating attack status for team {attack.team}: {e}")
 
 
 async def update_action_statuses(actions: list[ActionUpdate]):
@@ -248,7 +248,7 @@ async def update_solve(update: SolveResult):
     """
     try:
         await conn.execute(
-            sql, update.team_name, update.challenge_id, update.method, update.flag
+            sql, update.team, update.challengeId, update.method, update.flag
         )
         await push_stats_update()
     except Exception as e:
@@ -284,8 +284,8 @@ async def get_solves() -> list[SolveResult]:
         records = await conn.fetch(sql)
         return [
             SolveResult(
-                team_name=record["team_name"],
-                challenge_id=record["challenge_id"],
+                team=record["team_name"],
+                challengeId=record["challenge_id"],
                 method=record["method"],
                 flag=record["flag"],
             )
