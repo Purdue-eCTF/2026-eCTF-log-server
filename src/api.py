@@ -45,9 +45,11 @@ async def verify_auth(request: Request, call_next):
 
     if not auth_token:
         ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
+        ip_log.flush()
         return JSONResponse(status_code=401, content={"error": "Unauthorized"})
     if auth_token != AUTH_TOKEN:
         ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
+        ip_log.flush()
         return JSONResponse(status_code=401, content={"error": "Unauthorized"})
     response = await call_next(request)
 
@@ -57,6 +59,7 @@ async def verify_auth(request: Request, call_next):
         )
     else:
         ip_log.write(f"{client_addr} - {request.method} {request.url} 200\n")
+    ip_log.flush()
     return response
 
 
