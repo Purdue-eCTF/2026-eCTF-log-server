@@ -10,6 +10,8 @@ services:
         restart: always
         networks:
             - infra
+        volumes:
+            -./ip_log.txt:/app/ip_log.txt
 
     log_server_db:
         image: postgres:15
