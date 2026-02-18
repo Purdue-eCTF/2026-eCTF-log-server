@@ -40,21 +40,21 @@ async def verify_auth(request: Request, call_next):
     auth_token = request.cookies.get("auth")
     client_addr = request.headers.get("x-forwarded-for", "Unknown")
     if not auth_token:
-        ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
+        ip_log.write(f"{client_addr} - {request.method} {request.url.path} 401\n")
         ip_log.flush()
         return JSONResponse(status_code=401, content={"error": "Unauthorized"})
     if auth_token != AUTH_TOKEN:
-        ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
+        ip_log.write(f"{client_addr} - {request.method} {request.url.path} 401\n")
         ip_log.flush()
         return JSONResponse(status_code=401, content={"error": "Unauthorized"})
     response = await call_next(request)
 
     if "status_code" in response.__dict__:
         ip_log.write(
-            f"{client_addr} - {request.method} {request.url} {response.status_code}\n"
+            f"{client_addr} - {request.method} {request.url.path} {response.status_code}\n"
         )
     else:
-        ip_log.write(f"{client_addr} - {request.method} {request.url} 200\n")
+        ip_log.write(f"{client_addr} - {request.method} {request.url.path} 200\n")
     ip_log.flush()
     return response
 
