@@ -199,7 +199,7 @@ async def append_action_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]
         INSERT INTO dev_logs (action_id, {column_name})
         VALUES ($1, $2)
         ON CONFLICT (action_id)
-        DO UPDATE SET {column_name} = dev_logs.{column_name} || $2 || E'\\n';
+        DO UPDATE SET {column_name} = dev_logs.{column_name} || $2;
     """
 
     try:
@@ -224,7 +224,7 @@ async def append_attack_logs(id: str, log: bytes):
         INSERT INTO attack_history (team_name, log, last_update)
         VALUES ($1, $2, $3)
         ON CONFLICT (team_name)
-        DO UPDATE SET log = attack_history.log || $2 || E'\\n', last_update = EXCLUDED.last_update;
+        DO UPDATE SET log = attack_history.log || $2, last_update = EXCLUDED.last_update;
     """
 
     try:
