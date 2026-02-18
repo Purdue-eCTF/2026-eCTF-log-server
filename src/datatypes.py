@@ -79,7 +79,7 @@ class BoardStatus(BaseModel):
 
 
 class BoardQueue(BaseModel):
-    name: str
+    user: str
     start: int  # start queue time in seconds
 
 
