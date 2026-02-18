@@ -1,7 +1,6 @@
 from contextlib import asynccontextmanager
-from typing import Callable
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
@@ -39,10 +38,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 @app.middleware("http")
 async def verify_auth(request: Request, call_next):
     auth_token = request.cookies.get("auth")
-    client_addr = (
-        f"{request.client.host}:{request.client.port}" if request.client else "unknown"
-    )
-
+    client_addr = request.headers.get("x-forwarded-for", "Unknown")
     if not auth_token:
         ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
         ip_log.flush()
