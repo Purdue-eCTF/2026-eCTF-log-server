@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
+from typing import Callable
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sse_starlette import EventSourceResponse
@@ -22,6 +23,8 @@ from .listener import listen_zmq
 from .sse import subscribe_action, subscribe_attack, subscribe_db
 from .unlock import unlock_board
 
+ip_log = open("ip_log.txt", "a")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,11 +39,24 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 @app.middleware("http")
 async def verify_auth(request: Request, call_next):
     auth_token = request.cookies.get("auth")
+    client_addr = (
+        f"{request.client.host}:{request.client.port}" if request.client else "unknown"
+    )
+
     if not auth_token:
+        ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
         return JSONResponse(status_code=401, content={"error": "Unauthorized"})
     if auth_token != AUTH_TOKEN:
+        ip_log.write(f"{client_addr} - {request.method} {request.url} 401\n")
         return JSONResponse(status_code=401, content={"error": "Unauthorized"})
     response = await call_next(request)
+
+    if "status_code" in response.__dict__:
+        ip_log.write(
+            f"{client_addr} - {request.method} {request.url} {response.status_code}\n"
+        )
+    else:
+        ip_log.write(f"{client_addr} - {request.method} {request.url} 200\n")
     return response
 
 
