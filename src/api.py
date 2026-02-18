@@ -23,7 +23,7 @@ from .listener import listen_zmq
 from .sse import subscribe_action, subscribe_attack, subscribe_db
 from .unlock import unlock_board
 
-ip_log = open("ip_log.txt", "a")
+ip_log = open("log/ip.txt", "a")
 
 
 @asynccontextmanager

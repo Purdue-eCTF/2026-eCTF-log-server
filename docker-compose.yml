@@ -11,7 +11,7 @@ services:
         networks:
             - infra
         volumes:
-            - ./ip_log.txt:/app/ip_log.txt
+            - ./log:/app/log
 
     log_server_db:
         image: postgres:15

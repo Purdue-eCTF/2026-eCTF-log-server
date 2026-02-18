@@ -4,4 +4,4 @@
 __pycache__
 .idea/
 config.py
-ip_log.txt
+log/
