@@ -395,7 +395,7 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
     sql = """
     SELECT * FROM action_history
     WHERE start_time < (SELECT start_time FROM action_history WHERE id = $1)
-    ORDER BY start_time DESC;
+    ORDER BY start_time DESC
     LIMIT $2;
     """
     try:
@@ -411,7 +411,7 @@ async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
     sql = """
     SELECT * FROM attack_history
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
-    ORDER BY start_time DESC;
+    ORDER BY start_time DESC
     LIMIT $2;
     """
     try:
