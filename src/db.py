@@ -326,7 +326,7 @@ async def paginate(
             LIMIT $1 OFFSET $2;
             """
             records = await conn.fetch(sql, page_size, (page - 1) * page_size)
-            total_records = await conn.fetchval("SELECT COUNT(*) FROM {table}")
+            total_records = await conn.fetchval(f"SELECT COUNT(*) FROM {table};")
         else:
             sql = f"""
             SELECT * FROM {table}
