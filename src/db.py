@@ -561,14 +561,14 @@ async def get_paginated_attacks(
     page_size: int = 10, page: int = 1, filter: str | None = None, id: str | None = None
 ) -> tuple[list[AttackResult], int, int]:
     records, current_page, total_pages = await paginate(
-        filter_cond="a.team_name ILIKE $1",
+        filter_cond="team_name ILIKE $1",
         page_size=page_size,
         page=page,
         filter_value=filter,
         table="attack_history",
         id=id,
         id_field="team_name",
-        record_query="SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a LEFT JOIN sus_history s ON a.team_name = s.team_name",
+        record_query="SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a LEFT JOIN sus_history s USING (team_name)",
     )
     attacks = [record_to_attack_result(record) for record in records]
     return attacks, current_page, total_pages
@@ -593,7 +593,7 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
 async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
     conn = await connect()
     sql = """
-    SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a  LEFT JOIN sus_history s ON a.team_name = s.team_name
+    SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a LEFT JOIN sus_history s USING (team_name)
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
     ORDER BY start_time DESC
     LIMIT $2;
