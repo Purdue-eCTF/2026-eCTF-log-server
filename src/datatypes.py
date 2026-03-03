@@ -40,7 +40,6 @@ class SUSUpdateFields(BaseModel):
 
 class SUSDesignUpdate(BaseModel):
     team_id: str
-    timestamp: int
     fields: list[SUSUpdateFields]
 
 

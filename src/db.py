@@ -264,7 +264,7 @@ async def update_sus(msg: SUSDesignUpdate):
     SET state = $2, last_update = $3
     WHERE team_name = $1;
     """
-    now = msg.timestamp
+    now = int(time.time())
     try:
         await conn.execute(sql, msg.team_id, json.dumps(msg.fields), now)
         await push_attack_time_update(msg.team_id)
