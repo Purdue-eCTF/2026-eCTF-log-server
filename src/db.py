@@ -211,15 +211,7 @@ async def push_attack(attack: AttackUpdate):
         )
         push_attack_message(
             SSEAttackInitialState(
-                data=AttackData(
-                    workflow=AutoAttackLog(log="", lastUpdate=now),
-                    remote=AutoAttackLog(log="", lastUpdate=now),
-                    sus=SusResult(
-                        lastUpdate=now,
-                        designPath="",
-                        crashes=[],
-                    ),
-                )
+                data=AttackData(workflow=None, remote=None, sus=None)
             ),
             id=attack.team,
         )
