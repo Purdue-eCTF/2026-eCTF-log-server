@@ -57,7 +57,8 @@ CREATE TABLE sus_history (
 );
 
 CREATE TABLE sus_logs (
-    team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
+    id SERIAL PRIMARY KEY,
+    team_name TEXT REFERENCES attack_history(team_name) ON DELETE CASCADE,
     timestamp INTEGER NOT NULL,
     host_bytes TEXT NOT NULL,
     peer_bytes TEXT NOT NULL,
