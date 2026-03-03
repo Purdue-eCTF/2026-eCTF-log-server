@@ -151,6 +151,12 @@ async def push_attack_time_update(team: str):
         if start_time is None:
             print(f"Error fetching start time for team {team}: No such team")
             return
+        state = (
+            await conn.fetchval(
+                "SELECT state FROM sus_history WHERE team_name = $1;", team
+            )
+            or "[]"
+        )
         push_db_message(
             SSEAttackUpdateResponse(
                 data=[
@@ -158,7 +164,7 @@ async def push_attack_time_update(team: str):
                         team=team,
                         start=start_time,
                         lastUpdate=int(time.time()),
-                        susState=[],
+                        susState=json.loads(state),
                     )
                 ]
             )
@@ -207,8 +213,8 @@ async def push_attack(attack: AttackUpdate):
         push_attack_message(
             SSEAttackInitialState(
                 data=AttackData(
-                    workflow=AutoAttackLog(log="", last_update=now),
-                    remote=AutoAttackLog(log="", last_update=now),
+                    workflow=AutoAttackLog(log="", lastUpdate=now),
+                    remote=AutoAttackLog(log="", lastUpdate=now),
                     sus=SusResult(
                         lastUpdate=now,
                         designPath="",
@@ -264,12 +270,7 @@ async def update_sus(msg: SUSDesignUpdate):
         await conn.execute(sql, msg.team_id, json.dumps(msg.fields), now)
         await push_attack_time_update(msg.team_id)
         push_attack_message(
-            SSEAttackSUSUpdate(
-                data=SusUpdateResult(
-                    lastUpdate=now,
-                    state=msg.fields,
-                )
-            ),
+            SSEAttackSUSUpdate(data=now),
             id=msg.team_id,
         )
     except Exception as e:
@@ -655,12 +656,12 @@ async def get_attack_data(id: str) -> AttackData | None:
         ]
         return AttackData(
             workflow=AutoAttackLog(
-                log=record["workflow_log"], last_update=record["last_workflow_update"]
+                log=record["workflow_log"], lastUpdate=record["last_workflow_update"]
             )
             if record["workflow_log"]
             else None,
             remote=AutoAttackLog(
-                log=record["remote_log"], last_update=record["last_remote_update"]
+                log=record["remote_log"], lastUpdate=record["last_remote_update"]
             )
             if record["remote_log"]
             else None,

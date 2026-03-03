@@ -63,7 +63,7 @@ class ActionResult(BaseModel):
 
 class AutoAttackLog(BaseModel):
     log: str
-    last_update: int
+    lastUpdate: int
 
 
 class SusStacktrace(BaseModel):
@@ -253,14 +253,9 @@ class SSEAttackSUSReady(BaseModel):
     data: SusResult
 
 
-class SusUpdateResult(BaseModel):
-    lastUpdate: int
-    state: list[SUSUpdateFields]
-
-
 class SSEAttackSUSUpdate(BaseModel):
     type: Literal["SUS_UPDATE"] = "SUS_UPDATE"
-    data: SusUpdateResult
+    data: int
 
 
 class SSEAttackSUSCrashlog(BaseModel):
