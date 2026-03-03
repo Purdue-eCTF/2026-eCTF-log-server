@@ -561,7 +561,7 @@ async def get_paginated_attacks(
     page_size: int = 10, page: int = 1, filter: str | None = None, id: str | None = None
 ) -> tuple[list[AttackResult], int, int]:
     records, current_page, total_pages = await paginate(
-        filter_cond="team_name ILIKE $1",
+        filter_cond="a.team_name ILIKE $1",
         page_size=page_size,
         page=page,
         filter_value=filter,
