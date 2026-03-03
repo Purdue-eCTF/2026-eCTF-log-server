@@ -156,13 +156,10 @@ async def listen_sus(socket: zmq.asyncio.Socket):
             match msg_type:
                 case "design.ready":
                     await update_sus_design_ready(SUSDesignReady.model_validate(data))
-                    break
                 case "design.update":
                     await update_sus(SUSDesignUpdate.model_validate(data))
-                    break
                 case "design.fuzzlog":
                     await insert_sus_stacktrace(SUSDesignFuzzLog.model_validate(data))
-                    break
                 case _:
                     print(f"Unknown SUS message type: {msg_type}")
         except Exception as e:
