@@ -11,16 +11,44 @@ ActionStatus = Literal[
     "TEST_FAILED",
 ]
 
+SUSStatus = Literal["idle", "started", "running", "completed", "failed", "timeout"]
+
 BoardType = Literal["DEV", "ATTACK"]
 
 SolveMethod = Literal["TESTS", "SUS"]
 
 
-class Commit(BaseModel):  # pydantic enforcement
+class Commit(BaseModel):
     hash: str
     name: str
     author: str
     runId: str
+
+
+class SUSDesignReady(BaseModel):
+    team_id: str
+    design_path: str
+
+
+class SUSUpdateFields(BaseModel):
+    name: str
+    status: SUSStatus
+    started_at: Optional[int] = None
+    completed_at: Optional[int] = None
+    bugs_found: Optional[int] = None
+
+
+class SUSDesignUpdate(BaseModel):
+    team_id: str
+    timestamp: int
+    fields: list[SUSUpdateFields]
+
+
+class SUSDesignFuzzLog(BaseModel):
+    team_id: str
+    hostBytes: str
+    peerBytes: str
+    stacktrace: str
 
 
 class ActionResult(BaseModel):
@@ -33,14 +61,34 @@ class ActionResult(BaseModel):
     statusDurations: dict[ActionStatus, int]  # map from status to duration in seconds
 
 
+class AutoAttackLog(BaseModel):
+    log: str
+    last_update: int
+
+
+class SusStacktrace(BaseModel):
+    hostBytes: str
+    peerBytes: str
+    stacktrace: str
+
+
+class SusResult(BaseModel):
+    lastUpdate: int
+    designPath: str
+    crashes: list[SusStacktrace]
+
+
 class AttackResult(BaseModel):
     team: str
-    start: int
+    start: int  # in seconds, set when attack is created
     lastUpdate: int
+    susState: list[SUSUpdateFields]
 
 
 class AttackData(BaseModel):
-    log: Optional[str]
+    workflow: Optional[AutoAttackLog]
+    remote: Optional[AutoAttackLog]
+    sus: Optional[SusResult]
 
 
 # class for received data
@@ -134,6 +182,11 @@ class SSEInitialStateResponse(BaseModel):
     data: DBState
 
 
+class SSEAttackUpdateResponse(BaseModel):
+    type: Literal["ATTACK_UPDATE"] = "ATTACK_UPDATE"
+    data: List[AttackResult]
+
+
 class SSEActionUpdateResponse(BaseModel):
     type: Literal["ACTION_UPDATE"] = "ACTION_UPDATE"
     data: List[ActionResult]
@@ -151,6 +204,7 @@ class SSEStatsUpdateResponse(BaseModel):
 
 type SSEDBResponse = (
     SSEInitialStateResponse
+    | SSEAttackUpdateResponse
     | SSEActionUpdateResponse
     | SSEBoardUpdateResponse
     | SSEStatsUpdateResponse
@@ -184,9 +238,41 @@ class SSEAttackInitialState(BaseModel):
     data: AttackData
 
 
-class SSEAttackUpdateLog(BaseModel):
-    type: Literal["LOG_UPDATE"] = "LOG_UPDATE"
+class SSEAttackUpdateWorkflowLog(BaseModel):
+    type: Literal["WORKFLOW_LOG"] = "WORKFLOW_LOG"
     data: bytes
 
 
-type SSEAttackResponse = SSEAttackInitialState | SSEAttackUpdateLog
+class SSEAttackUpdateRemoteLog(BaseModel):
+    type: Literal["REMOTE_LOG"] = "REMOTE_LOG"
+    data: bytes
+
+
+class SSEAttackSUSReady(BaseModel):
+    type: Literal["SUS_READY"] = "SUS_READY"
+    data: SusResult
+
+
+class SusUpdateResult(BaseModel):
+    lastUpdate: int
+    state: list[SUSUpdateFields]
+
+
+class SSEAttackSUSUpdate(BaseModel):
+    type: Literal["SUS_UPDATE"] = "SUS_UPDATE"
+    data: SusUpdateResult
+
+
+class SSEAttackSUSCrashlog(BaseModel):
+    type: Literal["SUS_CRASHLOG"] = "SUS_CRASHLOG"
+    data: SusStacktrace
+
+
+type SSEAttackResponse = (
+    SSEAttackInitialState
+    | SSEAttackUpdateWorkflowLog
+    | SSEAttackUpdateRemoteLog
+    | SSEAttackSUSReady
+    | SSEAttackSUSUpdate
+    | SSEAttackSUSCrashlog
+)

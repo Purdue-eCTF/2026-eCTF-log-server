@@ -13,17 +13,31 @@ from .datatypes import (
     AttackData,
     AttackResult,
     AttackUpdate,
+    AutoAttackLog,
     BoardQueueStatus,
     Commit,
     DBState,
     DBStats,
     SolveResult,
+    SSEActionInitialState,
     SSEActionLogData,
     SSEActionUpdateLogs,
     SSEActionUpdateResponse,
-    SSEAttackUpdateLog,
+    SSEAttackInitialState,
+    SSEAttackSUSCrashlog,
+    SSEAttackSUSReady,
+    SSEAttackSUSUpdate,
+    SSEAttackUpdateRemoteLog,
+    SSEAttackUpdateResponse,
+    SSEAttackUpdateWorkflowLog,
     SSEBoardUpdateResponse,
     SSEStatsUpdateResponse,
+    SUSDesignFuzzLog,
+    SUSDesignReady,
+    SUSDesignUpdate,
+    SusResult,
+    SusStacktrace,
+    SusUpdateResult,
 )
 
 PROVISION_STATUS = BoardQueueStatus(boards=[], queue=[])
@@ -53,10 +67,12 @@ def record_to_action_result(record: asyncpg.Record) -> ActionResult:
 
 
 def record_to_attack_result(record: asyncpg.Record) -> AttackResult:
+
     return AttackResult(
         team=record["team_name"],
         start=record["start_time"],
         lastUpdate=record["last_update"],
+        susState=json.loads(record["state"]) if record["state"] else [],
     )
 
 
@@ -117,25 +133,177 @@ def is_end_status(status: ActionStatus) -> bool:
     return status in ["BUILD_FAILED", "TEST_FAILED", "SUCCESS"]
 
 
-async def update_attack_status(attack: AttackUpdate):
+async def push_attack_time_update(team: str):
+    from .sse import push_db_message
+
     conn = await connect()
-    sql = """
-    INSERT INTO attack_history (team_name, start_time, logs, last_update)
-    VALUES ($1, $2, $3, $4)
-    ON CONFLICT (team_name) DO UPDATE SET
-        start_time = EXCLUDED.start_time,
-        logs = EXCLUDED.logs,
-        last_update = EXCLUDED.last_update;
-    """
     try:
-        await conn.execute(sql, attack.team, int(time.time()), "", int(time.time()))
+        # update start time
+        await conn.execute(
+            "UPDATE attack_history SET last_update = $2 WHERE team_name = $1;",
+            team,
+            int(time.time()),
+        )
+
+        start_time = await conn.fetchval(
+            "SELECT start_time FROM attack_history WHERE team_name = $1;", team
+        )
+        if start_time is None:
+            print(f"Error fetching start time for team {team}: No such team")
+            return
+        push_db_message(
+            SSEAttackUpdateResponse(
+                data=[
+                    AttackResult(
+                        team=team,
+                        start=start_time,
+                        lastUpdate=int(time.time()),
+                        susState=[],
+                    )
+                ]
+            )
+        )
+    except Exception as e:
+        print(f"Error fetching start time for team {team}: {e}")
+
+
+async def push_attack(attack: AttackUpdate):
+    from .sse import push_attack_message, push_db_message
+
+    conn = await connect()
+    # delete old attack if exists
+    try:
+        await conn.execute(
+            "DELETE FROM attack_history WHERE team_name = $1;", attack.team
+        )
+    except Exception:
+        pass
+
+    sql = """
+    INSERT INTO attack_history (team_name, start_time, last_update)
+    VALUES ($1, $2, $3);
+    """
+    now = int(time.time())
+    try:
+        await conn.execute(
+            sql,
+            attack.team,
+            now,
+            now,
+        )
         await push_stats_update()
+        push_db_message(
+            SSEAttackUpdateResponse(
+                data=[
+                    AttackResult(
+                        team=attack.team,
+                        start=now,
+                        lastUpdate=now,
+                        susState=[],
+                    )
+                ]
+            )
+        )
+        push_attack_message(
+            SSEAttackInitialState(
+                data=AttackData(
+                    workflow=AutoAttackLog(log="", last_update=now),
+                    remote=AutoAttackLog(log="", last_update=now),
+                    sus=SusResult(
+                        lastUpdate=now,
+                        designPath="",
+                        crashes=[],
+                    ),
+                )
+            ),
+            id=attack.team,
+        )
     except Exception as e:
         print(f"Error updating attack status for team {attack.team}: {e}")
 
 
+async def update_sus_design_ready(msg: SUSDesignReady):
+    from .sse import push_attack_message
+
+    conn = await connect()
+    sql = """
+    INSERT INTO sus_history (team_name, design_path, state, last_update)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (team_name)
+    DO UPDATE SET design_path = EXCLUDED.design_path, state = EXCLUDED.state, last_update = EXCLUDED.last_update;
+    """
+    now = int(time.time())
+    try:
+        await conn.execute(sql, msg.team_id, msg.design_path, "[]", now)
+        await push_attack_time_update(msg.team_id)
+        push_attack_message(
+            SSEAttackSUSReady(
+                data=SusResult(
+                    lastUpdate=now,
+                    designPath=msg.design_path,
+                    crashes=[],
+                )
+            ),
+            id=msg.team_id,
+        )
+    except Exception as e:
+        print(f"Error updating SUS design ready for team {msg.team_id}: {e}")
+
+
+async def update_sus(msg: SUSDesignUpdate):
+    from .sse import push_attack_message
+
+    conn = await connect()
+    sql = """
+    UPDATE sus_history
+    SET state = $2, last_update = $3
+    WHERE team_name = $1;
+    """
+    now = msg.timestamp
+    try:
+        await conn.execute(sql, msg.team_id, json.dumps(msg.fields), now)
+        await push_attack_time_update(msg.team_id)
+        push_attack_message(
+            SSEAttackSUSUpdate(
+                data=SusUpdateResult(
+                    lastUpdate=now,
+                    state=msg.fields,
+                )
+            ),
+            id=msg.team_id,
+        )
+    except Exception as e:
+        print(f"Error updating SUS design for team {msg.team_id}: {e}")
+
+
+async def insert_sus_stacktrace(msg: SUSDesignFuzzLog):
+    from .sse import push_attack_message
+
+    conn = await connect()
+    sql = """
+    INSERT INTO sus_logs (team_name, host_bytes, peer_bytes, stacktrace) VALUES ($1, $2, $3, $4);
+    """
+    try:
+        await conn.execute(
+            sql, msg.team_id, msg.hostBytes, msg.peerBytes, msg.stacktrace
+        )
+        await push_attack_time_update(msg.team_id)
+        push_attack_message(
+            SSEAttackSUSCrashlog(
+                data=SusStacktrace(
+                    hostBytes=msg.hostBytes,
+                    peerBytes=msg.peerBytes,
+                    stacktrace=msg.stacktrace,
+                )
+            ),
+            id=msg.team_id,
+        )
+    except Exception as e:
+        print(f"Error inserting SUS stacktrace for team {msg.team_id}: {e}")
+
+
 async def update_action_statuses(actions: list[ActionUpdate]):
-    from .sse import push_db_message
+    from .sse import push_action_message, push_db_message
 
     conn = await connect()
 
@@ -162,6 +330,10 @@ async def update_action_statuses(actions: list[ActionUpdate]):
             try:
                 await conn.execute(
                     "DELETE FROM dev_logs WHERE action_id = $1;", action.commit.runId
+                )
+                push_action_message(
+                    SSEActionInitialState(data=ActionData(buildLog="", testLog="")),
+                    id=action.commit.runId,
                 )
             except Exception as e:
                 print(f"Error clearing logs for {action.commit.runId}: {e}")
@@ -208,23 +380,30 @@ async def append_action_logs(id: str, log: bytes, type: Literal["BUILD", "TEST"]
         print(f"Error appending logs for {id}: {e}")
 
 
-async def append_attack_logs(id: str, log: bytes):
+async def append_attack_logs(id: str, log: bytes, type: Literal["REMOTE", "WORKFLOW"]):
     from .sse import push_attack_message
 
     conn = await connect()
 
-    push_attack_message(
-        SSEAttackUpdateLog(data=log),
-        id=id,
-    )
+    if type == "REMOTE":
+        push_attack_message(
+            SSEAttackUpdateRemoteLog(data=log),
+            id=id,
+        )
+    else:
+        push_attack_message(
+            SSEAttackUpdateWorkflowLog(data=log),
+            id=id,
+        )
 
-    # TODO: push to db, add new line while adding to db
     log_text = log.decode(errors="replace")
-    sql = """
-        INSERT INTO attack_history (team_name, log, last_update)
+    column_name = "remote_log" if type == "REMOTE" else "workflow_log"
+    update_column = "last_remote_update" if type == "REMOTE" else "last_workflow_update"
+    sql = f"""
+        INSERT INTO attack_logs (team_name, {column_name}, {update_column})
         VALUES ($1, $2, $3)
         ON CONFLICT (team_name)
-        DO UPDATE SET log = attack_history.log || $2, last_update = EXCLUDED.last_update;
+        DO UPDATE SET {column_name} = attack_logs.{column_name} || $2, {update_column} = EXCLUDED.{update_column};
     """
 
     try:
@@ -305,8 +484,11 @@ async def paginate(
     table: str,
     id_field: str,
     id: str | None = None,
+    record_query: str | None = None,
 ) -> tuple[list[asyncpg.Record], int, int]:
     conn = await connect()
+    if record_query is None:
+        record_query = f"SELECT * FROM {table}"
     try:
         if id is not None:
             # find page containing the id
@@ -321,7 +503,7 @@ async def paginate(
                 raise Exception(f"ID {id} not found in {table}")
             page = (order_num - 1) // page_size + 1
             sql = f"""
-            SELECT * FROM {table}
+            {record_query}
             ORDER BY start_time DESC
             LIMIT $1 OFFSET $2;
             """
@@ -329,7 +511,7 @@ async def paginate(
             total_records = await conn.fetchval(f"SELECT COUNT(*) FROM {table};")
         else:
             sql = f"""
-            SELECT * FROM {table}
+            {record_query}
             WHERE {filter_cond}
             ORDER BY start_time DESC
             LIMIT $2 OFFSET $3;
@@ -386,6 +568,7 @@ async def get_paginated_attacks(
         table="attack_history",
         id=id,
         id_field="team_name",
+        record_query="SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a LEFT JOIN sus_history s ON a.team_name = s.team_name",
     )
     attacks = [record_to_attack_result(record) for record in records]
     return attacks, current_page, total_pages
@@ -410,7 +593,7 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
 async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
     conn = await connect()
     sql = """
-    SELECT * FROM attack_history
+    SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a  LEFT JOIN sus_history s ON a.team_name = s.team_name
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
     ORDER BY start_time DESC
     LIMIT $2;
@@ -433,27 +616,62 @@ async def get_initial_db_state() -> DBState:
     )
 
 
-async def get_action_data(id: str) -> ActionData:
+async def get_action_data(id: str) -> ActionData | None:
     conn = await connect()
     sql = "SELECT build_log, test_log FROM dev_logs WHERE action_id = $1;"
     try:
         record = await conn.fetchrow(sql, id)
         if record is None:
-            return ActionData(buildLog="", testLog="")
+            return None
         return ActionData(buildLog=record["build_log"], testLog=record["test_log"])
     except Exception as e:
         print(f"Error fetching logs for {id}: {e}")
-        return ActionData(buildLog="", testLog="")
+        return None
 
 
-async def get_attack_data(id: str) -> AttackData:
+async def get_attack_data(id: str) -> AttackData | None:
     conn = await connect()
-    sql = "SELECT log FROM attack_logs WHERE attack_id = $1;"
+    sql = """
+    SELECT a.team_name, a.start_time, a.last_update, s.design_path, s.state, s.last_update as last_sus_update, al.workflow_log, al.remote_log, al.last_remote_update, al.last_workflow_update FROM attack_history a
+    LEFT JOIN attack_logs al ON a.team_name = al.team_name
+    LEFT JOIN sus_history s ON a.team_name = s.team_name
+    WHERE a.team_name = $1;
+    """
+    crash_sql = """
+    SELECT host_bytes, peer_bytes, stacktrace FROM sus_logs WHERE team_name = $1;
+    """
     try:
         record = await conn.fetchrow(sql, id)
         if record is None:
-            return AttackData(log="")
-        return AttackData(log=record["log"])
+            return None
+        crashes = await conn.fetch(crash_sql, id)
+        crash_list = [
+            SusStacktrace(
+                hostBytes=crash["host_bytes"],
+                peerBytes=crash["peer_bytes"],
+                stacktrace=crash["stacktrace"],
+            )
+            for crash in crashes
+        ]
+        return AttackData(
+            workflow=AutoAttackLog(
+                log=record["workflow_log"], last_update=record["last_workflow_update"]
+            )
+            if record["workflow_log"]
+            else None,
+            remote=AutoAttackLog(
+                log=record["remote_log"], last_update=record["last_remote_update"]
+            )
+            if record["remote_log"]
+            else None,
+            sus=SusResult(
+                lastUpdate=record["last_sus_update"],
+                designPath=record["design_path"],
+                crashes=crash_list,
+            )
+            if record["design_path"]
+            else None,
+        )
     except Exception as e:
         print(f"Error fetching logs for {id}: {e}")
-        return AttackData(log="")
+        return None

@@ -4,9 +4,9 @@ from fastapi import Request
 
 from .datatypes import (
     SSEActionInitialState,
-    SSEActionUpdateLogs,
+    SSEActionResponse,
     SSEAttackInitialState,
-    SSEAttackUpdateLog,
+    SSEAttackResponse,
     SSEDBResponse,
     SSEInitialStateResponse,
 )
@@ -23,7 +23,7 @@ def push_db_message(message: SSEDBResponse):
         queue.put_nowait(data)
 
 
-def push_action_message(message: SSEActionUpdateLogs, id: str):
+def push_action_message(message: SSEActionResponse, id: str):
     if id not in ACTION_QUEUE:
         return
     data = message.model_dump_json()
@@ -31,7 +31,7 @@ def push_action_message(message: SSEActionUpdateLogs, id: str):
         queue.put_nowait(data)
 
 
-def push_attack_message(message: SSEAttackUpdateLog, id: str):
+def push_attack_message(message: SSEAttackResponse, id: str):
     if id not in ATTACK_QUEUE:
         return
     data = message.model_dump_json()
@@ -64,11 +64,13 @@ async def subscribe_action(request: Request, action_id: str):
         ACTION_QUEUE[action_id] = {}
     queue = Queue()
     ACTION_QUEUE[action_id][request] = queue
-    yield {
-        "data": SSEActionInitialState(
-            data=await get_action_data(action_id)
-        ).model_dump_json()
-    }
+    action_data = await get_action_data(action_id)
+    if action_data is None:
+        del ACTION_QUEUE[action_id][request]
+        if len(ACTION_QUEUE[action_id]) == 0:
+            del ACTION_QUEUE[action_id]
+        return
+    yield {"data": SSEActionInitialState(data=action_data).model_dump_json()}
     while True:
         if await request.is_disconnected():
             break
@@ -87,11 +89,13 @@ async def subscribe_attack(request: Request, action_id: str):
         ATTACK_QUEUE[action_id] = {}
     queue = Queue()
     ATTACK_QUEUE[action_id][request] = queue
-    yield {
-        "data": SSEAttackInitialState(
-            data=await get_attack_data(action_id)
-        ).model_dump_json()
-    }
+    attack_data = await get_attack_data(action_id)
+    if attack_data is None:
+        del ATTACK_QUEUE[action_id][request]
+        if len(ATTACK_QUEUE[action_id]) == 0:
+            del ATTACK_QUEUE[action_id]
+        return
+    yield {"data": SSEAttackInitialState(data=attack_data).model_dump_json()}
     while True:
         if await request.is_disconnected():
             break

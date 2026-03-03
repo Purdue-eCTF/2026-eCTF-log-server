@@ -1,4 +1,3 @@
-DROP TABLE IF EXISTS logsc;
 DROP TYPE IF EXISTS action_status;
 DROP TYPE IF EXISTS solve_method;
 
@@ -39,8 +38,29 @@ CREATE TABLE dev_logs (
 CREATE TABLE attack_history (
     team_name TEXT PRIMARY KEY,
     start_time INTEGER NOT NULL,
-    last_update INTEGER,
-    log TEXT DEFAULT ''
+    last_update INTEGER NOT NULL
+);
+
+CREATE TABLE attack_logs (
+    team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
+    remote_log TEXT DEFAULT '',
+    last_remote_update INTEGER NOT NULL,
+    workflow_log TEXT DEFAULT '',
+    last_workflow_update INTEGER NOT NULL
+);
+
+CREATE TABLE sus_history (
+    team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
+    state JSON DEFAULT '[]',
+    design_path TEXT DEFAULT '',
+    last_update INTEGER NOT NULL
+);
+
+CREATE TABLE sus_logs (
+    team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
+    host_bytes TEXT NOT NULL,
+    peer_bytes TEXT NOT NULL,
+    stacktrace TEXT NOT NULL
 );
 
 CREATE TABLE solved_challenges (
