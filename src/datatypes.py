@@ -69,6 +69,7 @@ class SusStacktrace(BaseModel):
     hostBytes: str
     peerBytes: str
     stacktrace: str
+    timestamp: int
 
 
 class SusResult(BaseModel):

@@ -275,11 +275,12 @@ async def insert_sus_stacktrace(msg: SUSDesignFuzzLog):
 
     conn = await connect()
     sql = """
-    INSERT INTO sus_logs (team_name, host_bytes, peer_bytes, stacktrace) VALUES ($1, $2, $3, $4);
+    INSERT INTO sus_logs (team_name, host_bytes, peer_bytes, stacktrace, timestamp) VALUES ($1, $2, $3, $4, $5);
     """
+    now = int(time.time())
     try:
         await conn.execute(
-            sql, msg.team_id, msg.hostBytes, msg.peerBytes, msg.stacktrace
+            sql, msg.team_id, msg.hostBytes, msg.peerBytes, msg.stacktrace, now
         )
         await push_attack_time_update(msg.team_id)
         push_attack_message(
@@ -288,6 +289,7 @@ async def insert_sus_stacktrace(msg: SUSDesignFuzzLog):
                     hostBytes=msg.hostBytes,
                     peerBytes=msg.peerBytes,
                     stacktrace=msg.stacktrace,
+                    timestamp=now,
                 )
             ),
             id=msg.team_id,
@@ -633,7 +635,7 @@ async def get_attack_data(id: str) -> AttackData | None:
     WHERE a.team_name = $1;
     """
     crash_sql = """
-    SELECT host_bytes, peer_bytes, stacktrace FROM sus_logs WHERE team_name = $1;
+    SELECT host_bytes, peer_bytes, stacktrace, timestamp FROM sus_logs WHERE team_name = $1;
     """
     try:
         record = await conn.fetchrow(sql, id)
@@ -645,6 +647,7 @@ async def get_attack_data(id: str) -> AttackData | None:
                 hostBytes=crash["host_bytes"],
                 peerBytes=crash["peer_bytes"],
                 stacktrace=crash["stacktrace"],
+                timestamp=crash["timestamp"],
             )
             for crash in crashes
         ]
