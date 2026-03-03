@@ -37,7 +37,6 @@ from .datatypes import (
     SUSDesignUpdate,
     SusResult,
     SusStacktrace,
-    SusUpdateResult,
 )
 
 PROVISION_STATUS = BoardQueueStatus(boards=[], queue=[])
