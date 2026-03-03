@@ -258,14 +258,16 @@ async def update_sus(msg: SUSDesignUpdate):
     """
     now = int(time.time())
     try:
-        await conn.execute(sql, msg.team_id, json.dumps(msg.fields), now)
+        await conn.execute(
+            sql, msg.team_id, json.dumps([f.model_dump() for f in msg.fields]), now
+        )
         await push_attack_time_update(msg.team_id)
         push_attack_message(
             SSEAttackSUSUpdate(data=now),
             id=msg.team_id,
         )
     except Exception as e:
-        print(f"Error updating SUS design for team {msg.team_id}: {e}")
+        print(f"Error updating SUS for team {msg.team_id}: {e}")
 
 
 async def insert_sus_stacktrace(msg: SUSDesignFuzzLog):
