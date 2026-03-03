@@ -395,6 +395,7 @@ async def append_attack_logs(id: str, log: bytes, type: Literal["REMOTE", "WORKF
             SSEAttackUpdateWorkflowLog(data=log),
             id=id,
         )
+    await push_attack_time_update(id)
 
     log_text = log.decode(errors="replace")
     column_name = "remote_log" if type == "REMOTE" else "workflow_log"
