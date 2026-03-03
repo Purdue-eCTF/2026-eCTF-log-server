@@ -187,13 +187,14 @@ def listen_zmq():
     provision_status = create_socket(PROVISION_STATUS_PORT, ip="provision_server")
     # attack_log = create_socket(ATTACK_LOG_PORT, ip="attack_server", auth=False)
     # sus_status = create_socket(SUS_PORT, ip="sus_server", auth=False)
+    # attack_status = create_socket(ATTACK_PUSH_PORT, ip="scrape_bot", auth=False)
 
-    attack_status = create_socket(ATTACK_PUSH_PORT, ip="scrape_bot", auth=False)
     flag_status = create_socket(FLAG_SUBMIT_PORT, ip="scrape_bot", auth=False)
 
     # test endpoints for now
     attack_log = create_socket(ATTACK_LOG_PORT, ip="test_src", auth=False)
     sus_status = create_socket(SUS_PORT, ip="test_src", auth=False)
+    attack_status = create_socket(ATTACK_PUSH_PORT, ip="test_src", auth=False)
 
     asyncio.create_task(listen_build_status(build_status))
     asyncio.create_task(listen_build_log(build_log))
