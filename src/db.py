@@ -582,7 +582,7 @@ async def get_paginated_attacks(
         record_query="""
         SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, al.num_crashes, COUNT(sl.id) as num_crashes
         FROM attack_history a
-        LEFT JOIN sus_history s
+        LEFT JOIN sus_history s USING (team_name)
         LEFT JOIN attack_logs al USING (team_name)
         LEFT JOIN sus_logs sl USING (team_name)
         """,
