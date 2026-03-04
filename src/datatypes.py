@@ -83,6 +83,9 @@ class AttackResult(BaseModel):
     team: str
     start: int  # in seconds, set when attack is created
     lastUpdate: int
+    lastWorkflowUpdate: int
+    lastRemoteUpdate: int
+    numCrashes: int
     susState: list[SUSUpdateFields]
 
 

@@ -71,6 +71,9 @@ def record_to_attack_result(record: asyncpg.Record) -> AttackResult:
         team=record["team_name"],
         start=record["start_time"],
         lastUpdate=record["last_update"],
+        lastRemoteUpdate=record["last_remote_update"],
+        lastWorkflowUpdate=record["last_workflow_update"],
+        numCrashes=record["num_crashes"],
         susState=json.loads(record["state"]) if record["state"] else [],
     )
 
@@ -120,6 +123,44 @@ async def push_stats_update():
     push_db_message(SSEStatsUpdateResponse(data=stats))
 
 
+async def push_attack_update(team: str):
+    from .sse import push_db_message
+
+    conn = await connect()
+    row = await conn.fetchrow(
+        """
+        SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, COUNT(sl.id) as num_crashes
+        FROM attack_history a
+        LEFT JOIN sus_history s USING (team_name)
+        LEFT JOIN attack_logs al USING (team_name)
+        LEFT JOIN sus_logs sl USING (team_name)
+        WHERE a.team_name = $1
+        GROUP BY a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update
+        """,
+        team,
+    )
+
+    if row is None:
+        print(f"Error fetching attack update for team {team}: No such team")
+        return
+
+    push_db_message(
+        SSEAttackUpdateResponse(
+            data=[
+                AttackResult(
+                    team=team,
+                    start=row["start_time"],
+                    lastUpdate=row["last_update"],
+                    lastWorkflowUpdate=row["last_workflow_update"] or -1,
+                    lastRemoteUpdate=row["last_remote_update"] or -1,
+                    numCrashes=row["num_crashes"],
+                    susState=json.loads(row["state"]) if row["state"] else [],
+                )
+            ]
+        )
+    )
+
+
 def update_provision_status(status: BoardQueueStatus):
     from .sse import push_db_message
 
@@ -133,8 +174,6 @@ def is_end_status(status: ActionStatus) -> bool:
 
 
 async def push_attack_time_update(team: str):
-    from .sse import push_db_message
-
     conn = await connect()
     try:
         # update start time
@@ -143,37 +182,13 @@ async def push_attack_time_update(team: str):
             team,
             int(time.time()),
         )
-
-        start_time = await conn.fetchval(
-            "SELECT start_time FROM attack_history WHERE team_name = $1;", team
-        )
-        if start_time is None:
-            print(f"Error fetching start time for team {team}: No such team")
-            return
-        state = (
-            await conn.fetchval(
-                "SELECT state FROM sus_history WHERE team_name = $1;", team
-            )
-            or "[]"
-        )
-        push_db_message(
-            SSEAttackUpdateResponse(
-                data=[
-                    AttackResult(
-                        team=team,
-                        start=start_time,
-                        lastUpdate=int(time.time()),
-                        susState=json.loads(state),
-                    )
-                ]
-            )
-        )
+        await push_attack_update(team)
     except Exception as e:
         print(f"Error fetching start time for team {team}: {e}")
 
 
 async def push_attack(attack: AttackUpdate):
-    from .sse import push_attack_message, push_db_message
+    from .sse import push_attack_message
 
     conn = await connect()
     # delete old attack if exists
@@ -197,18 +212,7 @@ async def push_attack(attack: AttackUpdate):
             now,
         )
         await push_stats_update()
-        push_db_message(
-            SSEAttackUpdateResponse(
-                data=[
-                    AttackResult(
-                        team=attack.team,
-                        start=now,
-                        lastUpdate=now,
-                        susState=[],
-                    )
-                ]
-            )
-        )
+        await push_attack_update(attack.team)
         push_attack_message(
             SSEAttackInitialState(
                 data=AttackData(workflow=None, remote=None, sus=None)
@@ -572,7 +576,14 @@ async def get_paginated_attacks(
         table="attack_history",
         id=id,
         id_field="team_name",
-        record_query="SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a LEFT JOIN sus_history s USING (team_name)",
+        record_query="""
+        SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, al.num_crashes, COUNT(sl.id) as num_crashes
+        FROM attack_history a
+        LEFT JOIN sus_history s
+        LEFT JOIN attack_logs al USING (team_name)
+        LEFT JOIN sus_logs sl USING (team_name)
+        GROUP BY a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, al.num_crashes
+        """,
     )
     attacks = [record_to_attack_result(record) for record in records]
     return attacks, current_page, total_pages
@@ -597,7 +608,12 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
 async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
     conn = await connect()
     sql = """
-    SELECT a.team_name, a.start_time, a.last_update, s.state FROM attack_history a LEFT JOIN sus_history s USING (team_name)
+    SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, COUNT(sl.id) as num_crashes
+    FROM attack_history a
+    LEFT JOIN sus_history s USING (team_name)
+    LEFT JOIN attack_logs al USING (team_name)
+    LEFT JOIN sus_logs sl USING (team_name)
+    GROUP BY a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
     ORDER BY start_time DESC
     LIMIT $2;
