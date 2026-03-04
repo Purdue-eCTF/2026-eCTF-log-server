@@ -422,7 +422,7 @@ async def append_attack_logs(id: str, log: bytes, type: Literal["REMOTE", "WORKF
     now = int(time.time())
 
     try:
-        await conn.execute(sql, id, log_text, now)
+        await conn.execute(sql, id, log_text)
         await conn.execute(sql2, id, now)
         await push_attack_time_update(id)
     except Exception as e:
