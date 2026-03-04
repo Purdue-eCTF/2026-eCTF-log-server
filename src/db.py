@@ -614,13 +614,10 @@ async def get_actions_after_id(id: str, limit: int = 10) -> list[ActionResult]:
 async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
     conn = await connect()
     sql = """
-    SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, COUNT(sl.id) as num_crashes
+    SELECT a.team_name, a.start_time, a.last_update, s.state, a.last_remote_update, a.last_workflow_update, a.num_crashes
     FROM attack_history a
     LEFT JOIN sus_history s USING (team_name)
-    LEFT JOIN attack_logs al USING (team_name)
-    LEFT JOIN sus_logs sl USING (team_name)
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
-    GROUP BY a.team_name
     ORDER BY start_time DESC
     LIMIT $2;
     """
@@ -658,7 +655,7 @@ async def get_action_data(id: str) -> ActionData | None:
 async def get_attack_data(id: str) -> AttackData | None:
     conn = await connect()
     sql = """
-    SELECT a.team_name, a.start_time, a.last_update, s.design_path, s.state, s.last_update as last_sus_update, al.workflow_log, al.remote_log, al.last_remote_update, al.last_workflow_update FROM attack_history a
+    SELECT a.team_name, a.start_time, a.last_update, s.design_path, s.state, s.last_update as last_sus_update, al.workflow_log, al.remote_log, a.last_remote_update, a.last_workflow_update FROM attack_history a
     LEFT JOIN attack_logs al ON a.team_name = al.team_name
     LEFT JOIN sus_history s ON a.team_name = s.team_name
     WHERE a.team_name = $1;
