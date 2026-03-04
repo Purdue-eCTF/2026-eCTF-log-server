@@ -39,14 +39,15 @@ CREATE TABLE attack_history (
     team_name TEXT PRIMARY KEY,
     start_time INTEGER NOT NULL,
     last_update INTEGER NOT NULL
+    last_remote_update INTEGER DEFAULT -1,
+    last_workflow_update INTEGER DEFAULT -1,
+    num_crashes INTEGER DEFAULT 0
 );
 
 CREATE TABLE attack_logs (
     team_name TEXT PRIMARY KEY REFERENCES attack_history(team_name) ON DELETE CASCADE,
     remote_log TEXT DEFAULT '',
-    last_remote_update INTEGER DEFAULT -1,
-    workflow_log TEXT DEFAULT '',
-    last_workflow_update INTEGER DEFAULT -1
+    workflow_log TEXT DEFAULT ''
 );
 
 CREATE TABLE sus_history (

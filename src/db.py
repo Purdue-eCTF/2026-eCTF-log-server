@@ -129,12 +129,9 @@ async def push_attack_update(team: str):
     conn = await connect()
     row = await conn.fetchrow(
         """
-        SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, COUNT(sl.id) as num_crashes
+        SELECT a.team_name, a.start_time, a.last_update, s.state, a.last_remote_update, a.last_workflow_update, a.num_crashes
         FROM attack_history a
         LEFT JOIN sus_history s USING (team_name)
-        LEFT JOIN attack_logs al USING (team_name)
-        LEFT JOIN sus_logs sl USING (team_name)
-        GROUP BY a.team_name, s.state
         WHERE a.team_name = $1;
         """,
         team,
@@ -200,14 +197,16 @@ async def push_attack(attack: AttackUpdate):
         pass
 
     sql = """
-    INSERT INTO attack_history (team_name, start_time, last_update)
-    VALUES ($1, $2, $3);
+    INSERT INTO attack_history (team_name, start_time, last_update, num_crashes, last_remote_update, last_workflow_update)
+    VALUES ($1, $2, $3, 0, $4, $5);
     """
     now = int(time.time())
     try:
         await conn.execute(
             sql,
             attack.team,
+            now,
+            now,
             now,
             now,
         )
@@ -281,11 +280,15 @@ async def insert_sus_stacktrace(msg: SUSDesignFuzzLog):
     sql = """
     INSERT INTO sus_logs (team_name, host_bytes, peer_bytes, stacktrace, timestamp) VALUES ($1, $2, $3, $4, $5) RETURNING id;
     """
+    sql2 = """
+    UPDATE attack_history SET num_crashes = num_crashes + 1 WHERE team_name = $1;
+    """
     now = int(time.time())
     try:
         result = await conn.fetchrow(
             sql, msg.team_id, msg.hostBytes, msg.peerBytes, msg.stacktrace, now
         )
+        await conn.execute(sql2, msg.team_id)
         if result is None:
             print(
                 f"Error inserting SUS stacktrace for team {msg.team_id}: No ID returned"
@@ -402,20 +405,26 @@ async def append_attack_logs(id: str, log: bytes, type: Literal["REMOTE", "WORKF
             SSEAttackUpdateWorkflowLog(data=log),
             id=id,
         )
-    await push_attack_time_update(id)
 
     log_text = log.decode(errors="replace")
     column_name = "remote_log" if type == "REMOTE" else "workflow_log"
     update_column = "last_remote_update" if type == "REMOTE" else "last_workflow_update"
     sql = f"""
-        INSERT INTO attack_logs (team_name, {column_name}, {update_column})
-        VALUES ($1, $2, $3)
+        INSERT INTO attack_logs (team_name, {column_name})
+        VALUES ($1, $2)
         ON CONFLICT (team_name)
-        DO UPDATE SET {column_name} = attack_logs.{column_name} || $2, {update_column} = EXCLUDED.{update_column};
+        DO UPDATE SET {column_name} = attack_logs.{column_name} || $2;
+    """
+    sql2 = f"""
+        UPDATE attack_history SET {update_column} = $2 WHERE team_name = $1;
     """
 
+    now = int(time.time())
+
     try:
-        await conn.execute(sql, id, log_text, int(time.time()))
+        await conn.execute(sql, id, log_text, now)
+        await conn.execute(sql2, id, now)
+        await push_attack_time_update(id)
     except Exception as e:
         print(f"Error appending logs for {id}: {e}")
 
@@ -493,7 +502,6 @@ async def paginate(
     id_field: str,
     id: str | None = None,
     record_query: str | None = None,
-    record_query_after: str | None = None,
 ) -> tuple[list[asyncpg.Record], int, int]:
     conn = await connect()
     if record_query is None:
@@ -513,7 +521,6 @@ async def paginate(
             page = (order_num - 1) // page_size + 1
             sql = f"""
             {record_query}
-            {record_query_after if record_query_after else ""}
             ORDER BY start_time DESC
             LIMIT $1 OFFSET $2;
             """
@@ -523,7 +530,6 @@ async def paginate(
             sql = f"""
             {record_query}
             WHERE {filter_cond}
-            {record_query_after if record_query_after else ""}
             ORDER BY start_time DESC
             LIMIT $2 OFFSET $3;
             """
@@ -580,14 +586,9 @@ async def get_paginated_attacks(
         id=id,
         id_field="team_name",
         record_query="""
-        SELECT a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, COUNT(sl.id) as num_crashes
+        SELECT a.team_name, a.start_time, a.last_update, s.state, a.last_remote_update, a.last_workflow_update, a.num_crashes as num_crashes
         FROM attack_history a
         LEFT JOIN sus_history s USING (team_name)
-        LEFT JOIN attack_logs al USING (team_name)
-        LEFT JOIN sus_logs sl USING (team_name)
-        """,
-        record_query_after="""
-        GROUP BY a.team_name, s.state
         """,
     )
     attacks = [record_to_attack_result(record) for record in records]
