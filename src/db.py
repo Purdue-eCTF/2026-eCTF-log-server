@@ -275,17 +275,24 @@ async def insert_sus_stacktrace(msg: SUSDesignFuzzLog):
 
     conn = await connect()
     sql = """
-    INSERT INTO sus_logs (team_name, host_bytes, peer_bytes, stacktrace, timestamp) VALUES ($1, $2, $3, $4, $5);
+    INSERT INTO sus_logs (team_name, host_bytes, peer_bytes, stacktrace, timestamp) VALUES ($1, $2, $3, $4, $5) RETURNING id;
     """
     now = int(time.time())
     try:
-        await conn.execute(
+        result = await conn.fetchrow(
             sql, msg.team_id, msg.hostBytes, msg.peerBytes, msg.stacktrace, now
         )
+        if result is None:
+            print(
+                f"Error inserting SUS stacktrace for team {msg.team_id}: No ID returned"
+            )
+            return
         await push_attack_time_update(msg.team_id)
+
         push_attack_message(
             SSEAttackSUSCrashlog(
                 data=SusStacktrace(
+                    id=result["id"],
                     hostBytes=msg.hostBytes,
                     peerBytes=msg.peerBytes,
                     stacktrace=msg.stacktrace,
@@ -635,7 +642,7 @@ async def get_attack_data(id: str) -> AttackData | None:
     WHERE a.team_name = $1;
     """
     crash_sql = """
-    SELECT host_bytes, peer_bytes, stacktrace, timestamp FROM sus_logs WHERE team_name = $1;
+    SELECT host_bytes, peer_bytes, stacktrace, timestamp, id FROM sus_logs WHERE team_name = $1;
     """
     try:
         record = await conn.fetchrow(sql, id)
@@ -648,6 +655,7 @@ async def get_attack_data(id: str) -> AttackData | None:
                 peerBytes=crash["peer_bytes"],
                 stacktrace=crash["stacktrace"],
                 timestamp=crash["timestamp"],
+                id=crash["id"],
             )
             for crash in crashes
         ]

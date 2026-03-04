@@ -66,6 +66,7 @@ class AutoAttackLog(BaseModel):
 
 
 class SusStacktrace(BaseModel):
+    id: int
     hostBytes: str
     peerBytes: str
     stacktrace: str
