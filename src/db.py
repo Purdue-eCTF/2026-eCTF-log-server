@@ -587,7 +587,7 @@ async def get_paginated_attacks(
         LEFT JOIN sus_logs sl USING (team_name)
         """,
         record_query_after="""
-        GROUP BY a.team_name
+        GROUP BY a.team_name, s.state
         """,
     )
     attacks = [record_to_attack_result(record) for record in records]
