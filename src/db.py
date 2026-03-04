@@ -134,8 +134,8 @@ async def push_attack_update(team: str):
         LEFT JOIN sus_history s USING (team_name)
         LEFT JOIN attack_logs al USING (team_name)
         LEFT JOIN sus_logs sl USING (team_name)
-        WHERE a.team_name = $1
-        GROUP BY a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update
+        GROUP BY a.team_name
+        WHERE a.team_name = $1;
         """,
         team,
     )
@@ -493,6 +493,7 @@ async def paginate(
     id_field: str,
     id: str | None = None,
     record_query: str | None = None,
+    record_query_after: str | None = None,
 ) -> tuple[list[asyncpg.Record], int, int]:
     conn = await connect()
     if record_query is None:
@@ -512,6 +513,7 @@ async def paginate(
             page = (order_num - 1) // page_size + 1
             sql = f"""
             {record_query}
+            {record_query_after if record_query_after else ""}
             ORDER BY start_time DESC
             LIMIT $1 OFFSET $2;
             """
@@ -521,6 +523,7 @@ async def paginate(
             sql = f"""
             {record_query}
             WHERE {filter_cond}
+            {record_query_after if record_query_after else ""}
             ORDER BY start_time DESC
             LIMIT $2 OFFSET $3;
             """
@@ -582,7 +585,9 @@ async def get_paginated_attacks(
         LEFT JOIN sus_history s
         LEFT JOIN attack_logs al USING (team_name)
         LEFT JOIN sus_logs sl USING (team_name)
-        GROUP BY a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update, al.num_crashes
+        """,
+        record_query_after="""
+        GROUP BY a.team_name
         """,
     )
     attacks = [record_to_attack_result(record) for record in records]
@@ -613,8 +618,8 @@ async def get_attacks_after_id(id: str, limit: int = 10) -> list[AttackResult]:
     LEFT JOIN sus_history s USING (team_name)
     LEFT JOIN attack_logs al USING (team_name)
     LEFT JOIN sus_logs sl USING (team_name)
-    GROUP BY a.team_name, a.start_time, a.last_update, s.state, al.last_remote_update, al.last_workflow_update
     WHERE start_time < (SELECT start_time FROM attack_history WHERE team_name = $1)
+    GROUP BY a.team_name
     ORDER BY start_time DESC
     LIMIT $2;
     """
