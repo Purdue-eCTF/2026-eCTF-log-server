@@ -38,7 +38,7 @@ CREATE TABLE dev_logs (
 CREATE TABLE attack_history (
     team_name TEXT PRIMARY KEY,
     start_time INTEGER NOT NULL,
-    last_update INTEGER NOT NULL
+    last_update INTEGER NOT NULL,
     last_remote_update INTEGER DEFAULT -1,
     last_workflow_update INTEGER DEFAULT -1,
     num_crashes INTEGER DEFAULT 0
