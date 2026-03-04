@@ -134,7 +134,7 @@ async def push_attack_update(team: str):
         LEFT JOIN sus_history s USING (team_name)
         LEFT JOIN attack_logs al USING (team_name)
         LEFT JOIN sus_logs sl USING (team_name)
-        GROUP BY a.team_name
+        GROUP BY a.team_name, s.state
         WHERE a.team_name = $1;
         """,
         team,
