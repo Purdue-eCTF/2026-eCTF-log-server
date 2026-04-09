@@ -440,8 +440,7 @@ async def update_solve(update: SolveResult):
     conn = await connect()
     sql = """
     INSERT INTO solved_challenges (team_name, challenge_id, method, flag)
-    VALUES ($1, $2, $3, $4)
-    ON CONFLICT (team_name, challenge_id) DO UPDATE SET method = EXCLUDED.method, flag = EXCLUDED.flag;
+    VALUES ($1, $2, $3, $4);
     """
     try:
         await conn.execute(
